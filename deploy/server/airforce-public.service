@@ -1,0 +1,28 @@
+[Unit]
+Description=Airforce Bot airforce-public
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=airforce-server
+Group=airforce-server
+WorkingDirectory=/opt/airforce-bot
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/airforce-bot/server.env
+ExecStart=/opt/airforce-bot/.venv/bin/python -m server.run public
+StateDirectory=airforce-bot-server
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=15
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

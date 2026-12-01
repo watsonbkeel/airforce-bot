@@ -1,0 +1,4 @@
+-r requirements.txt
+vosk==0.3.45
+pyserial>=3.5,<4
+# Picamera2 / OpenCV / NumPy are installed with apt for the OS camera worker.

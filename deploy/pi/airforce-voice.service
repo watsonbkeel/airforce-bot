@@ -1,0 +1,31 @@
+[Unit]
+Description=Airforce Bot airforce-voice
+After=network-online.target sound.target airforce-vision.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=airforce-pi
+Group=airforce-pi
+WorkingDirectory=/opt/airforce-bot
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/airforce-bot/pi.env
+SupplementaryGroups=audio dialout video render
+ExecStartPre=/opt/airforce-bot/.venv/bin/python /opt/airforce-bot/scripts/wait_audio.py --env /etc/airforce-bot/pi.env
+TimeoutStartSec=infinity
+ExecStart=/opt/airforce-bot/.venv/bin/python -m pi.visibot_voice --env /etc/airforce-bot/pi.env
+StateDirectory=airforce-bot-pi
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=15
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

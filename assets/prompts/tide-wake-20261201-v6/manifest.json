@@ -1,0 +1,1425 @@
+{
+  "version": "tide-wake-20261201-v6",
+  "prompts": [
+    {
+      "id": "wake",
+      "text": "到，请指示！",
+      "characters": 6,
+      "file": "wake.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1185,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "dd729b8f27f662fc190435f192a6c3e52ced408e1eebe3a56de6a5badd172416",
+      "transcript_confirmed": true,
+      "speed_scope": "source_gateway_before_postprocessing",
+      "postprocessing": {
+        "segments": [
+          {
+            "text": "到",
+            "source_speed": 1.25,
+            "atempo": 1.44,
+            "effective_speed": 1.8,
+            "linear_gain": 3.0
+          },
+          {
+            "text": "请指示",
+            "source_speed": 1.25,
+            "atempo": 1.2,
+            "effective_speed": 1.5,
+            "linear_gain": 1.2
+          }
+        ],
+        "pause_ms": 140,
+        "pitch_preserved": true,
+        "clipped_samples": 31,
+        "transcript_check": "same_verified_source_segments;dao_tempo_only_changed",
+        "clipping": "user_requested_unlimited_3x_gain"
+      }
+    },
+    {
+      "id": "accepted",
+      "text": "收到，开始查找。",
+      "characters": 8,
+      "file": "accepted.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1549,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "cb4981800501daf0fee361d9e4938974eca9e561a29ab771ae8f41974e152dff",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "accepted_all",
+      "text": "收到，开始全范围查找。",
+      "characters": 11,
+      "file": "accepted_all.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2224,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "aa759b6a5d0682ab238a220731791534cc6a993f6562172d47367bd9d261afe2",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "repeat",
+      "text": "没听清，请再说一遍。",
+      "characters": 10,
+      "file": "repeat.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1811,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "c768f3f0b716470ad53eb2b4c7bdbb698d5279ea1f3ec96418739ac847071c40",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "not_ready",
+      "text": "请先确认位置和安全范围。",
+      "characters": 12,
+      "file": "not_ready.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2190,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "9e4ebcb9211524475eb440091fa5f7b7838e4a4864fc4d641621a4800f70f501",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "stopping",
+      "text": "收到，正在停止。",
+      "characters": 8,
+      "file": "stopping.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1803,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "09c699c48626bf07711061f4894a014b41d2caa2c968e12c8aace99a514c1e1e",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "stopped",
+      "text": "已停止。",
+      "characters": 4,
+      "file": "stopped.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1219,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "ae20452f4c14d74263cc0aab39293bf22a68e5acdce9f10505585e173599d2b0",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "busy",
+      "text": "正在处理，请稍候。",
+      "characters": 9,
+      "file": "busy.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1826,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "157396538033f431b6517a2a9b8f70e44fe31703a5f0968403f83adf26513b1e",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "continue",
+      "text": "已拍好，继续搜索。",
+      "characters": 9,
+      "file": "continue.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1584,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "1d200eb48676d18ca53ec3f4f26fed9ccc3991a85ac0794ab27b75c4d9fa147d",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "returning",
+      "text": "扫描结束，正在返回。",
+      "characters": 10,
+      "file": "returning.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1888,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "8a48216138e38c9e3e8497fafa084d51eaab4cb8b25907dfac746a653a710846",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "returned",
+      "text": "已回到原位，任务结束。",
+      "characters": 11,
+      "file": "returned.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2027,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "1888c455603ccc5ef97968f261d05e3c80b6858670afa648d2add244f21fed28",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "not_found",
+      "text": "未发现目标，任务结束。",
+      "characters": 11,
+      "file": "not_found.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2178,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "3504fdee0e05976ab71a77f7e376556e4a86c138e4f227754049ba2106fe7aa7",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "not_found_returned",
+      "text": "未发现目标，已回原位。",
+      "characters": 11,
+      "file": "not_found_returned.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1963,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "276171cf445156eb20b44d20852fb561030a2ee1133d8d4171a54c20b0962ea9",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "partial",
+      "text": "部分完成，请查看页面。",
+      "characters": 11,
+      "file": "partial.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1961,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "18d4256e2c5595c6f2176edd2eba2cfc5313ec0486cc6c9360e75025ecb21c55",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "uncertain",
+      "text": "目标待确认，请查看页面。",
+      "characters": 12,
+      "file": "uncertain.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2193,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "7d02adb225d2e65e4108111d66a14ffb04585a1c58595ff5ff4c55f4e926eed0",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "asr_error",
+      "text": "识别暂不可用，请稍后重试。",
+      "characters": 13,
+      "file": "asr_error.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2384,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "d1c06f61668ef5d192dfcb3117400f19bd79d12f11a9151974d318eb885bb0e4",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "operation_error",
+      "text": "操作未确认，请查看页面。",
+      "characters": 12,
+      "file": "operation_error.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1960,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "2c5571f33ed3d269e13db143bc844c70f4843dee49740fdc9849c0bc327c847d",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "speech_error",
+      "text": "播报不可用，请查看页面。",
+      "characters": 12,
+      "file": "speech_error.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2197,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "6ee050b74a4a533332db38c8491916931de7445733cb8a3c9a2b01cfcef8fd70",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "failed",
+      "text": "任务未完成，请查看页面。",
+      "characters": 12,
+      "file": "failed.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2060,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "bfc1b18f7c4706cfe1c638acc5fc942ebc93d2637ae16a80b51620ef3d170627",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "estimated",
+      "text": "估算定位结束，请现场核对。",
+      "characters": 13,
+      "file": "estimated.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2096,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "e9ad70d797d89999093962e761a4e050eb6e2c31e444882c1d0e913dd2c5ffbd",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "estimated_returned",
+      "text": "估算定位结束，已回原位。",
+      "characters": 12,
+      "file": "estimated_returned.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1997,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "f4f46cb89d2f324d8f86c5a8588f73e1e36107725dfa7f3f25fe29c7329e1cd2",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "light_error",
+      "text": "提示灯未确认，请现场核对。",
+      "characters": 13,
+      "file": "light_error.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2310,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "6ff6ca7a88a6d9c561e1a9a80467af8db26b61636a06e429f1f329d666c73ccc",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "connection_lost",
+      "text": "连接中断，请查看页面。",
+      "characters": 11,
+      "file": "connection_lost.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1932,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "8d909a59eed86698317473ae569a40499e3e2f9364a4000e1781cd0babd1de34",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "details",
+      "text": "请在页面查看详情。",
+      "characters": 9,
+      "file": "details.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1446,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "00e6bf6876cf287d2562f809239eda995452c3c941796f5798e0339b6d8aff17",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "negated",
+      "text": "未启动查找，请查看页面。",
+      "characters": 12,
+      "file": "negated.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2115,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "3ebb73ae6a44ff7cd9812bdfdd8c8db25f526fc4dc6c258d9502170e8099733f",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_1",
+      "text": "一",
+      "characters": 1,
+      "file": "number_1.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 297,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "72b4bff4564902cc62fec78f0c62a8d6eb2c81b426ebafcc24e597c34e0d47f0",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_2",
+      "text": "二",
+      "characters": 1,
+      "file": "number_2.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 377,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "9053dddaec5ced15f0bbe9297cffcdaf1bbd1fb46ece8b0edd6ccd7552199eb8",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_3",
+      "text": "三",
+      "characters": 1,
+      "file": "number_3.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 379,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "d59ba49455d269eac2f66c2e18f822c1a026ffa5e6d4eb41c81ee463e40c8a80",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_4",
+      "text": "四",
+      "characters": 1,
+      "file": "number_4.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 441,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "67c91528d46cf97245c9dc0790f43f5bd83a8f1b927a787ff009572f60188923",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_5",
+      "text": "五",
+      "characters": 1,
+      "file": "number_5.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 411,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "914c211133fba2c2ee04bd3391878ed227ffb7c5c36c9972edf1d5eb6af098c5",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_6",
+      "text": "六",
+      "characters": 1,
+      "file": "number_6.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 402,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "314d7415a47292797dfe2886ee850f550396adebc9b994e26e24aef11a344c66",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_7",
+      "text": "七",
+      "characters": 1,
+      "file": "number_7.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 488,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "7f71b4050e842444a5d9f6eefb3471612159ab9f58f9691bdaea54175ef89d30",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_8",
+      "text": "八",
+      "characters": 1,
+      "file": "number_8.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 314,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "fc6ee5c91a2cb167353e2a4ecc15f68346c1913c585767e1688053fac8ce45da",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_9",
+      "text": "九",
+      "characters": 1,
+      "file": "number_9.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 414,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "0b11e0ebde5eb383d61c8a5feb05f88ff6af7355d23908deb505ae4a36680e4d",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "number_10",
+      "text": "十",
+      "characters": 1,
+      "file": "number_10.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 408,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "a3613aa26af1f50186a515d9de0f44b6c617297f8c3bbf5544ed13950e7a66bb",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "photo_prefix",
+      "text": "已拍好第",
+      "characters": 4,
+      "file": "photo_prefix.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 660,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "8963e6ba4f22acf9d49416bd590b861bcc094abfe0e4d59a074e4ebb06b2fca6",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "photo_suffix",
+      "text": "个，继续搜索。",
+      "characters": 7,
+      "file": "photo_suffix.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1261,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "20e7db7cdbea358958cedef4878e32828c78417f68a0bf5c2742e6f72d34c199",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "total_prefix",
+      "text": "共拍",
+      "characters": 2,
+      "file": "total_prefix.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 447,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "26a9d20752dcc6d3d913c3e8755a13b37d7e77a3def51e8bb61bf3487c8371a7",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "total_suffix",
+      "text": "个，正在返回原位。",
+      "characters": 9,
+      "file": "total_suffix.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1436,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "0a2a325eab35697dd836e9c967563113e7a3b80bd5bcbfdd7a13aba083979abc",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "camera_off",
+      "text": "请先在页面开启相机。",
+      "duration_ms": 1805,
+      "sha256": "a07153914c1bad76934eb96bfc7ff93fd7df62bd363beb01985422488448b274",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "file": "camera_off.wav",
+      "characters": 10,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "transcript_confirmed": true
+    },
+    {
+      "id": "frame_unavailable",
+      "text": "画面未就绪，请稍后重试。",
+      "duration_ms": 2134,
+      "sha256": "d4bc62ad4f1fedcca101cf33641be7271bcd47bde0f77d17081d6af58e2e7483",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "file": "frame_unavailable.wav",
+      "characters": 12,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "transcript_confirmed": true
+    },
+    {
+      "id": "camera_open_failed",
+      "text": "相机开启失败，请检查设备。",
+      "characters": 13,
+      "file": "camera_open_failed.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2270,
+      "sha256": "64a5107af32d03f8b5cd54fd6968dc1667e3804863622ba3cbfaa268fae3880f",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "camera_on",
+      "text": "相机已开启。",
+      "characters": 6,
+      "file": "camera_on.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1223,
+      "sha256": "a4fa5c17877ef15b087196aa7a7fdb8afb5f25861d12c98872b65d253f8ddad3",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "camera_closed",
+      "text": "相机已关闭。",
+      "characters": 6,
+      "file": "camera_closed.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1072,
+      "sha256": "86ea935cffd36587f19c51b3a39375f1938ec76cfa8df145165610abc6764a93",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "control_busy",
+      "text": "设备已占用，请稍后再试。",
+      "characters": 12,
+      "file": "control_busy.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2115,
+      "sha256": "f6fe5c2b3d2421ea0a7596bb3f9608ed58c71f8ccf345a20dd32ae959b07864a",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "no_task",
+      "text": "当前没有可执行任务。",
+      "characters": 10,
+      "file": "no_task.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1805,
+      "sha256": "ab4500f47092f075077a85216e8e6790294d2d8468062b402c1db04bcf28ffa0",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "need_stop",
+      "text": "请先停止现有任务。",
+      "characters": 9,
+      "file": "need_stop.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1575,
+      "sha256": "5beb92cb866272e914689aa45d506b897f0a759915554c93760c49efe30eb37a",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "selected_pending",
+      "text": "请先开始已选任务。",
+      "characters": 9,
+      "file": "selected_pending.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2075,
+      "sha256": "2a28923d1f0297ec42c315109e974bd6dc2088d03850e9101ca6528d260fb828",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "task_paused",
+      "text": "任务已暂停。",
+      "characters": 6,
+      "file": "task_paused.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1152,
+      "sha256": "53845f9a22f2f75de9bdba68767369b1799ce903070500b526c935fcb7a55d8e",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "task_resumed",
+      "text": "任务已继续。",
+      "characters": 6,
+      "file": "task_resumed.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1157,
+      "sha256": "8b770f98dca6754363159732e90d0a9a8bf86f5eece2f7ae1d966f1628612557",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "manual_done",
+      "text": "操作已完成。",
+      "characters": 6,
+      "file": "manual_done.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1026,
+      "sha256": "11a34479a9432eb59de2263508a9b70c79b20d949b28556d962df4da21e4dbfc",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "intent_clarify",
+      "text": "请明确目标和数量。",
+      "characters": 9,
+      "file": "intent_clarify.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1747,
+      "sha256": "d40a94e2ac588466dfe109e696e6d38adcb56cf95661d5265a5a9a20c26d6224",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "intent_unavailable",
+      "text": "目标解析暂不可用。",
+      "characters": 9,
+      "file": "intent_unavailable.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1545,
+      "sha256": "524c8f2f60da87ce3c874852b015a1932088026e4fc5a505d30b1741e2df14c9",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "reference_needed",
+      "text": "请先保存物品参考图任务。",
+      "characters": 12,
+      "file": "reference_needed.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2179,
+      "sha256": "863f286498564fb0b97dd45a8fc03a95fc7eca7d9068d5f117e7626d23606cd7",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "manual_unsupported",
+      "text": "请使用查找或拍照指令。",
+      "characters": 11,
+      "file": "manual_unsupported.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2051,
+      "sha256": "c16712501fa4c36f4b1a1d0b5ff76439c0e7e6974f72ab58db0d15c17434f71f",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "identity_unsupported",
+      "text": "不支持人物身份匹配。",
+      "characters": 10,
+      "file": "identity_unsupported.wav",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1734,
+      "sha256": "6d687a5cb9c9cde458bd26bd1e14e566f73142976a07393d7cab0ef67ec9a617",
+      "version": "tide-wake-20261201-v6",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "transcript_confirmed": true
+    },
+    {
+      "id": "pending_paused",
+      "text": "上个任务已暂停，请继续或停止。",
+      "characters": 15,
+      "file": "pending_paused.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2581,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "c481bc1644725189925a51b4e249a8129d13058ab112e9bf2a085bb6167e2d64",
+      "transcript_confirmed": true,
+      "asr_text": "上个任务已暂停，请继续或停止。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "pending_queued",
+      "text": "任务尚未启动，请开始或停止。",
+      "characters": 14,
+      "file": "pending_queued.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2699,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "1014f3464d732284f2129bc21b77cc93372c14239f8c6647c43aff83ce6607fe",
+      "transcript_confirmed": true,
+      "asr_text": "任务尚未启动，请开始或停止。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "pending_interrupted",
+      "text": "上个任务已中断，请先停止。",
+      "characters": 13,
+      "file": "pending_interrupted.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2147,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "607f43701f160022f36ac892e69c72cf5c5c0bfa1634597caa3f72b15b0e7c2f",
+      "transcript_confirmed": true,
+      "asr_text": "上个任务已中断，请先停止。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "pending_confirmation",
+      "text": "目标待确认，请确认或停止。",
+      "characters": 13,
+      "file": "pending_confirmation.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2213,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "9d432a86f859c61534ae8d2279cfc7eb821b989bae8105f65c4480326e5ba73b",
+      "transcript_confirmed": true,
+      "asr_text": "目标待确认，请确认或停止。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "pending_stopping",
+      "text": "正在停止，请稍候。",
+      "characters": 9,
+      "file": "pending_stopping.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1898,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "81b3b3e8a38ba580e8a034c53bcb64ef53b391f939d02f2e9e76f114bbb07075",
+      "transcript_confirmed": true,
+      "asr_text": "正在停止，请稍后。",
+      "asr_exact_match": false,
+      "transcript_check": "homophone_shao_hou"
+    },
+    {
+      "id": "pending_running",
+      "text": "上个任务执行中，请先停止。",
+      "characters": 13,
+      "file": "pending_running.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2189,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "fced87a9e1b6c1ca5a4a8f70eaa7743d84267972887bf09a9ea2b1555241d67a",
+      "transcript_confirmed": true,
+      "asr_text": "上个任务执行中，请先停止。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "controller_busy",
+      "text": "其他控制端正在操作。",
+      "characters": 10,
+      "file": "controller_busy.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1485,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "92ccdb3e355025ab55e2806846ea474ea069b86f13f9a6a938de217f529467ee",
+      "transcript_confirmed": true,
+      "asr_text": "其他控制端正在操作。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "reconnecting",
+      "text": "连接中断，正在重连。",
+      "characters": 10,
+      "file": "reconnecting.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1719,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "68157beb87c66c857607b1328da7411344cef58fd7c3f12baf3330cdccbc7217",
+      "transcript_confirmed": true,
+      "asr_text": "连接中断，正在重连。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "reconnect_failed",
+      "text": "重连失败，请检查连接。",
+      "characters": 11,
+      "file": "reconnect_failed.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2213,
+      "version": "tide-wake-20261201-v6",
+      "sha256": "5b6f655d26c2e4ad163b180346242722f7801d08e153f6feddf166404f6bc907",
+      "transcript_confirmed": true,
+      "asr_text": "重连失败，请检查连接。",
+      "asr_exact_match": true,
+      "transcript_check": "exact"
+    },
+    {
+      "id": "old_goal",
+      "text": "上个目标是。",
+      "characters": 6,
+      "file": "old_goal.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1476,
+      "sha256": "cf8b92af36e5dc2a70305c59332a725fada62f0a74c9c0973b5dfae2173945f7",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "pending_saved",
+      "text": "本次目标已保留。",
+      "characters": 8,
+      "file": "pending_saved.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1320,
+      "sha256": "5d5f1eeca4c73a79d02878b48ba94e014d00788c2f5a9c58d303d70460aeefd1",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "replace_hint",
+      "text": "请说取消之前任务。",
+      "characters": 9,
+      "file": "replace_hint.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1703,
+      "sha256": "0908c60091f83f6296ddca9d8ce41adb7ae7f571a5aa40fbb3e459a6818fb0c6",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "pending_expired",
+      "text": "本次目标已过期，请重说。",
+      "characters": 12,
+      "file": "pending_expired.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2062,
+      "sha256": "c67cc64df5945849a4fc70229156f339909b749afa7d8445cffdcf9dfeadd964",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "pending_missing",
+      "text": "没有保留目标，请重说。",
+      "characters": 11,
+      "file": "pending_missing.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1933,
+      "sha256": "b9eb80cd49a17295220af5357c6055fcad1885cc5a596fec371e419970798135",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "old_not_started",
+      "text": "该任务尚未开始。",
+      "characters": 8,
+      "file": "old_not_started.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1668,
+      "sha256": "030e0dd8337308e0b0d3373bd5c0e18ebe9c58bff80569bcc3e22d54c52b685d",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "old_time_unknown",
+      "text": "开始时间未记录。",
+      "characters": 8,
+      "file": "old_time_unknown.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1491,
+      "sha256": "d4fd10eab6e6d1c8085caab42eb0664eb657aadf0f177a0a02970d65f0fee70b",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "handoff_blocked",
+      "text": "未开始新目标，请查看页面。",
+      "characters": 13,
+      "file": "handoff_blocked.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2177,
+      "sha256": "3610aeba46cfadfac008846b3fa26d38949140b40eed062310062ee7397b2b92",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "handoff_unknown",
+      "text": "交接未确认，请查看页面。",
+      "characters": 12,
+      "file": "handoff_unknown.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2054,
+      "sha256": "4e12c05f1f325fdcf3ce2b094e14067d501154194c84cf3ff478ddd364f60097",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "handoff_changed",
+      "text": "旧任务有变化，请重说。",
+      "characters": 11,
+      "file": "handoff_changed.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 2056,
+      "sha256": "e96151ebc544f7b701fa99c347f20e4e9119aa3028b37336500d181bdf1a1e44",
+      "transcript_confirmed": true
+    },
+    {
+      "id": "pending_discarded",
+      "text": "已放弃本次目标。",
+      "characters": 8,
+      "file": "pending_discarded.wav",
+      "source": "deepseek:tide",
+      "speed": 1.25,
+      "version": "tide-wake-20261201-v6",
+      "format": {
+        "sample_rate": 16000,
+        "channels": 1,
+        "sample_width": 2,
+        "encoding": "PCM"
+      },
+      "duration_ms": 1525,
+      "sha256": "f1180c072cbdec3eaf82d6c41eca63ff9915410e4b21154d63db706ec2a74cb8",
+      "transcript_confirmed": true
+    }
+  ],
+  "derived_from": "tide-wake-20261201-v5"
+}
