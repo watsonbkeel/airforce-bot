@@ -587,12 +587,25 @@ class VisionClient:
         if context and context[0] is not None and not context[0]():
             raise VisionControlError(PROMPTS['stopped'])
 
+    def wait_startup_ready(self,status):
+        from .vision_startup import MESSAGES
+        deadline=time.monotonic()+8.
+        while status.get('execution_ready') is not True:
+            self.check_current()
+            startup=status.get('startup_check') or {}
+            if startup.get('state')!='checking' or time.monotonic()>=deadline:
+                message=MESSAGES.get(startup.get('code'),PROMPTS['not_ready'])
+                raise VisionControlError(message)
+            time.sleep(.1)
+            self.check_current()
+            status=self.request('GET','/api/status')
+        return status
+
     def prepare_camera(self, *, require_motion=True):
         """Camera preparation is bounded and never establishes motor position."""
         self.check_current()
         status=self.request('GET','/api/status')
-        if require_motion and status.get('execution_ready') is not True:
-            raise VisionControlError(PROMPTS['not_ready'])
+        if require_motion:status=self.wait_startup_ready(status)
         if status.get('camera_active') is not True:
             try:status=self.request('POST','/api/camera',{'on':True})
             except VisionControlError:raise
@@ -626,8 +639,7 @@ class VisionClient:
             self.acquire_control()
             if any(step['action']=='move' for step in steps):
                 status=self.request('GET','/api/status')
-                if status.get('execution_ready') is not True:
-                    raise VisionControlError(PROMPTS['not_ready'])
+                status=self.wait_startup_ready(status)
             if any(step['action']=='capture' for step in steps):
                 self.prepare_camera(require_motion=any(step['action']=='move' for step in steps))
             result = self.request('POST', '/api/commands', {

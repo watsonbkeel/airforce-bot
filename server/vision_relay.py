@@ -23,6 +23,7 @@ from fastapi.responses import Response, JSONResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pi.vision_bluetooth import BluetoothInput
+from pi.vision_volume import VolumeInput
 from pi.visibot import TaskInput, TaskEditInput, TaskHandoffInput, ControlInput, CommandInput, StopInput, LeaseInput
 from pi.vision_runtime import CalibrationInput, ReferenceInput, ConfirmInput
 from pi.vision_operator import valid_operator_request
@@ -241,6 +242,12 @@ def register_vision(app, parent, problem, transport=None, authenticate=None,cred
                                         '设备已有任务，请先停止或明确手动接管',
                                         '未完成现场标定确认，禁止自动运动',
                                         '请先在现场开启连续预览并确认画面正常'}
+                        if path == '/api/audio/volume':
+                            detail = '音量操作未确认，请刷新核对音箱连接和权限'
+                            safe_details.update({'输出设备已变化，请刷新音量后再调节','设置后输出设备发生变化，请刷新核对',
+                                '音量服务未响应，请检查音箱连接和音频工具','音量操作未确认，请检查设备连接和音频权限后刷新',
+                                '播放设备尚未使用明确声卡名，请配置PLAYBACK_DEVICE后刷新',
+                                '所选音箱没有可确认的播放音量控件，请检查声卡配置'})
                         error = bytearray()
                         async for chunk in response.aiter_bytes():
                             error.extend(chunk)
@@ -466,6 +473,14 @@ def register_vision(app, parent, problem, transport=None, authenticate=None,cred
     async def asset(device_id:str,name:str,who=Depends(parent)):
         if not re.fullmatch(r'(?:task|observation)_[a-f0-9]{32}\.jpg',name):raise HTTPException(404,'图像不存在')
         return await forward(device_id,who,'GET','/api/assets/'+name,photo=True)
+
+    @app.get(prefix+'/audio/volume')
+    async def volume_status(device_id:str,who=Depends(parent)):
+        return await forward(device_id,who,'GET','/api/audio/volume')
+
+    @app.post(prefix+'/audio/volume')
+    async def volume_set(device_id:str,body:VolumeInput,who=Depends(parent)):
+        return await forward(device_id,who,'POST','/api/audio/volume',body.model_dump())
 
     @app.get(prefix+'/bluetooth')
     async def bluetooth_status(device_id:str,who=Depends(parent)):

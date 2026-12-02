@@ -37,7 +37,7 @@ def relay(db, tmp_path, monkeypatch):
     def handler(request):
         seen.append(request)
         if request.url.path == '/api/status':
-            return httpx.Response(200, json={'device_id': 'camera-a', 'unified_control': True})
+            return httpx.Response(200, json={'device_id': 'camera-a', 'unified_control': True, 'startup_check': {'state':'ready','position_source':'servo_feedback','position':{'pan':-50.,'tilt':0.}}})
         return httpx.Response(200, json={'tasks': []})
     # Injection is an explicit test seam, never a runtime fallback.
     app = create_app(db, vision_transport=httpx.MockTransport(handler))
@@ -222,3 +222,26 @@ def test_bluetooth_configuration_is_parent_device_scoped_and_strict(relay):
     assert seen[-1].url.path=='/api/bluetooth' and json.loads(seen[-1].content)==body
     assert client.get(url,headers=PARENT).status_code==200
     assert seen[-1].method=='GET'
+
+def test_volume_routes_preserve_user_device_scope_without_claiming_motion(relay):
+    client,seen=relay
+    path='/api/vision/devices/camera-a/audio/volume?student_id=s001'
+    assert client.get(path).status_code==401
+    assert client.get(path.replace('s001','s002'),headers=PARENT).status_code==403
+    assert client.get(path,headers={'Authorization':'Bearer Brain_A_very_long_token'}).status_code==403
+    assert not seen
+    assert client.get(path,headers=PARENT).status_code==200
+    assert seen[-1].url.path=='/api/audio/volume'
+    assert client.post(path,headers=PARENT,json={'volume':90,'output_id':'a'*64}).status_code==200
+    assert json.loads(seen[-1].content)=={'volume':90,'output_id':'a'*64}
+    count=len(seen)
+    assert client.post(path,headers=PARENT,json={'volume':True,'output_id':'a'*64}).status_code==422
+    assert len(seen)==count
+
+def test_startup_feedback_status_relay_is_authorized_and_lossless(relay):
+    client,seen=relay
+    url='/api/vision/devices/camera-a/status?student_id=s001'
+    assert client.get(url).status_code==401
+    assert not seen
+    status=client.get(url,headers=PARENT).json()['startup_check']
+    assert status=={'state':'ready','position_source':'servo_feedback','position':{'pan':-50.,'tilt':0.}}

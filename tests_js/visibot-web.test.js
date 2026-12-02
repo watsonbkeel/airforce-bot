@@ -568,3 +568,28 @@ test('table reserves selection while loading and cannot act on a second row conc
  assert.equal(view.disabled,true);view.onclick();release();await pending;
  assert.equal(calls.filter(c=>c.url.split('?')[0].endsWith('a'.repeat(32))).length,baseline+1);
 });
+
+test('web speaker volume uses actual readback and never takes motion control',async()=>{
+ const b=browser(false,[],{active_task:{state:'running'}});b.node('token').value='test-token';await b.node('connect').onclick();await settle();
+ const calls=[];b.context.fetch=async(url,options)=>{calls.push({url,options});return{ok:true,json:async()=>({available:true,volume:options.method==='POST'?84:40,muted:false,device:'MCP01',output_id:'a'.repeat(64)})}};
+ await b.node('volumeRefresh').onclick();assert.equal(b.node('speakerVolume').value,'40');
+ b.node('speakerVolume').value='85';b.node('speakerVolume').oninput();assert.equal(calls.length,1);
+ await b.node('speakerVolume').onchange();assert.equal(calls.length,2);assert.match(calls[1].url,/\/audio\/volume$/);assert.equal(JSON.parse(calls[1].options.body).volume,85);assert.equal(b.node('speakerVolume').value,'84');
+ assert.equal(calls.filter(c=>c.url.includes('/operator')).length,0);
+});
+test('web volume errors never display a requested value as confirmed or retry mutations',async()=>{
+ const b=browser();b.node('token').value='test-token';await b.node('connect').onclick();await settle();
+ b.context.fetch=async()=>({ok:true,json:async()=>({available:true,volume:40,output_id:'a'.repeat(64)})});await b.node('volumeRefresh').onclick();
+ let count=0;b.context.fetch=async()=>{count++;throw new Error('offline')};b.node('speakerVolume').value='90';await b.node('speakerVolume').onchange();
+ assert.equal(count,1);assert.equal(b.node('speakerVolume').value,'40');assert.equal(b.node('speakerVolume').disabled,true);assert.match(b.node('volumeStatus').textContent,/未确认|刷新/);
+});
+
+test('startup feedback replaces manual recovery guidance while checking and after success',async()=>{
+ for(const phase of ['checking','ready','failed']){
+  const b=browser(false,[],{calibrated:phase==='ready',execution_ready:phase==='ready',camera_active:true,camera_fresh:true,default_center:{x:-50,y:0},startup_check:{state:phase,message:phase==='checking'?'正在开机自检，请稍候。':phase==='ready'?'开机自检通过，可直接对话。':'舵机反馈异常，请检查接线。'}});
+  b.node('token').value='test-token';await b.node('connect').onclick();await settle();
+  assert.match(b.node('startupStatus').textContent,phase==='failed'?/舵机反馈异常/:/开机自检/);
+  assert.doesNotMatch(b.node('manualReadiness').textContent,/请先在现场点击|仍须.*确认安全范围/);
+  assert.equal(b.calls.filter(c=>c.options.method==='POST').length,0);
+ }
+});

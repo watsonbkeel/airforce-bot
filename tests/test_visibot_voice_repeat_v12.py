@@ -44,7 +44,7 @@ def test_failed_command_gives_one_prompt_and_requires_a_new_wake(failure):
     finally:pipeline.close()
 
 
-@pytest.mark.parametrize('noise,confidence',[('',0),('嗯',.3)])
+@pytest.mark.parametrize('noise,confidence',[('',0),('嗯',.3),('啊',.69),('的',.99)])
 def test_trailing_empty_or_weak_segment_cannot_cancel_a_pending_command(noise,confidence):
     voice,speech,client=active_voice()
     entered=threading.Event();release=threading.Event();seen=[]

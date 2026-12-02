@@ -154,3 +154,28 @@ test('mini cannot configure a different device after connection changes during c
  let p;const calls=[];const a={epoch:1,ensureControl:async()=>{a.epoch++},request:async(...args)=>calls.push(args)};
  vm.runInNewContext(fs.readFileSync(root+'/pages/device/index.js','utf8'),{require:()=>protocol,Page:x=>p=x,getApp:()=>a,wx:{showModal:o=>o.success({confirm:true})}});p.visible=true;p.data=JSON.parse(JSON.stringify(p.data));p.setData=x=>Object.assign(p.data,x);await p.bluetoothAction({currentTarget:{dataset:{action:'system'}}});assert.equal(calls.length,0);
 });
+
+test('mini speaker volume can change during a task without acquiring camera control',async()=>{
+ const a=app(),calls=[];a.ensureControl=async()=>assert.fail('volume must not claim camera');
+ a.request=async(path,method,body)=>{calls.push({path,method,body});return{available:true,volume:method==='POST'?body.volume:40,muted:false,device:'MCP01',output_id:'a'.repeat(64)}};
+ const p=page('device',a);p.data.connected=true;p.data.status={active_task:{state:'running'}};
+ await p.volumeRefresh();assert.equal(p.data.volumeValue,40);
+ p.volumeChanging({detail:{value:85}});assert.equal(calls.length,1,'drag only previews');
+ await p.volumeChange({detail:{value:85}});
+ assert.equal(calls.length,2);assert.equal(calls[1].path,'/audio/volume');assert.equal(calls[1].body.volume,85);assert.equal(p.data.volumeValue,85);
+});
+test('mini speaker failure preserves confirmed value and requires refresh; stale read cannot change new device',async()=>{
+ const a=app(),p=page('device',a);p.data.connected=true;a.request=async()=>({available:true,volume:40,output_id:'a'.repeat(64)});await p.volumeRefresh();
+ let calls=0;a.request=async()=>{calls++;throw new Error('设备未连接')};await p.volumeChange({detail:{value:90}});
+ assert.equal(calls,1);assert.equal(p.data.volumeValue,40);assert.equal(p.data.volumeStale,true);assert.match(p.data.volumeMessage,/未确认|刷新/);
+ let finish;a.request=()=>new Promise(resolve=>finish=resolve);const pending=p.volumeRefresh();a.epoch++;finish({available:true,volume:95,output_id:'b'.repeat(64)});await pending;assert.equal(p.data.volumeValue,40);
+});
+
+test('mini exposes startup feedback without asking to repeat range confirmation',()=>{
+ for(const state of ['checking','ready','failed']){
+  const message=state==='ready'?'开机自检通过，可直接对话。':state==='failed'?'舵机反馈异常，请检查接线。':'正在开机自检，请稍候。';
+  const d=protocol.stateData({connected:true,synced:true,status:{execution_ready:state==='ready',camera_active:true,camera_fresh:true,startup_check:{state,message}},operator:{},history:[]});
+  assert.equal(d.startupMessage,message);
+  if(state!=='ready')assert.ok(d.readiness.includes(message));
+ }
+});

@@ -184,8 +184,62 @@ class Runtime:
         # Shared by every phase and retained while late, uncancellable provider
         # calls finish after stop. A new round cannot open two extra slots.
         self.recognition_slots=BoundedSemaphore(2)
+        self.startup_thread=None
+        self.startup_check={'state':'disabled','code':None,'message':None}
         self.self_check={'state':'pending','direction_source':'persisted_on_site'}
         self.capabilities={k:False for k in ('red_balloon','reference','bottle','face','person')}
+
+    def start_startup_check(self):
+        """Explicit lifespan hook; constructor/status/recovery remain passive."""
+        from .vision_startup import MESSAGES
+        mode=os.environ.get('VISION_STARTUP_CHECK','disabled')
+        with self.lock,self.owner.lock:
+            if self.startup_thread or self.closed.is_set() or mode=='disabled':return
+            if mode!='pan_tilt_feedback':
+                self.startup_check={'state':'failed','code':'configuration','message':MESSAGES['configuration']}
+                return
+            self.startup_check={'state':'checking','code':'checking','message':MESSAGES['checking']}
+            epoch=self.owner.manual_epoch
+            self.startup_thread=Thread(target=self._startup_feedback,args=(epoch,),daemon=True)
+            self.startup_thread.start()
+
+    def _startup_feedback(self,epoch):
+        from .vision_startup import MESSAGES,StartupError,read_position,position
+        # Use the same locks as manual/task actions. Do not resume or cancel
+        # recovered tasks: reading encoders is independent of task ownership.
+        with self.lock,self.owner.hardware_lock:
+            claimed=False
+            try:
+                with self.owner.lock:
+                    if self.closed.is_set() or self.owner.manual_epoch!=epoch:raise StartupError('cancelled')
+                    if self.owner.inflight or self.owner.manual_inflight:raise StartupError('unavailable')
+                    self.owner.manual_inflight=True;claimed=True
+                if os.environ.get('VISIBOT_SAFE_MODE')=='1':raise StartupError('maintenance')
+                c=self.calibration.profile
+                if not c:raise StartupError('no_profile')
+                try:
+                    c=CalibrationInput.model_validate(c).model_dump()
+                except ValueError:raise StartupError('no_profile') from None
+                try:home=self.vision.default_center
+                except (RuntimeError,ValueError,OSError):raise StartupError('no_home') from None
+                if (not home or not c['x_min']<=home['x']<=c['x_max']
+                        or not c['y_min']<=home['y']<=c['y_max']):raise StartupError('no_home')
+                measured=position(read_position(self.calibration.path.parent))
+                if (not c['x_min']<=measured['pan']<=c['x_max']
+                        or not c['y_min']<=measured['tilt']<=c['y_max']):raise StartupError('outside_range')
+                with self.owner.lock:
+                    if self.closed.is_set() or self.owner.manual_epoch!=epoch:raise StartupError('cancelled')
+                    self.vision.x,self.vision.y=round(measured['pan']),round(measured['tilt'])
+                    self.vision.web_calibrated=True
+                    self.calibration.confirmed_this_process=True
+                    self.startup_check={'state':'ready','code':'ready','message':MESSAGES['ready'],
+                                        'position_source':'servo_feedback','position':measured}
+            except Exception as exc:
+                code=exc.code if isinstance(exc,StartupError) else 'unavailable'
+                self.startup_check={'state':'failed','code':code,'message':MESSAGES[code]}
+            finally:
+                if claimed:
+                    with self.owner.lock:self.owner.manual_inflight=False
 
     def status(self):
         ready=self.calibration.ready(self.vision.web_calibrated)
@@ -193,7 +247,8 @@ class Runtime:
         age=time.monotonic()-(self.preview_frame or observation).get('monotonic',0)
         try:face_plan=six_face_plan(self.calibration.profile,getattr(self.vision,'default_center',None)) if self.calibration.profile else {'reason':'尚未确认安全范围'}
         except ValueError as exc:face_plan={'reason':str(exc)}
-        return {'execution_ready':ready,'not_ready_reason':None if ready else '未完成本次开机的现场标定确认，已阻止自动运动',
+        return {'execution_ready':ready,'not_ready_reason':None if ready else self.startup_check.get('message') or '未完成本次开机的现场标定确认，已阻止自动运动',
+                'startup_check':dict(self.startup_check),
                 'face_search_plan':face_plan,
                 'camera_active':self.camera_active,'camera_fresh':bool(self.camera_active and age<1),
                 'observation':observation,'camera_error':self.error,
@@ -1356,7 +1411,8 @@ class Runtime:
         return result
 
     def close(self):
-        self.closed.set()
+        with self.owner.lock:self.closed.set()
+        if self.startup_thread:self.startup_thread.join(timeout=7)
         for worker in list(self.handoff_threads.values()):worker.join(timeout=2)
         if self.thread:self.thread.join(timeout=25)
         if self.preview_thread:self.preview_thread.join(timeout=22)

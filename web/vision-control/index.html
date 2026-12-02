@@ -27,6 +27,7 @@
 
   <section class="preview-card" aria-label="机器人实时视角"><div class="viewport"><canvas id="previewCanvas" width="640" height="360"></canvas><svg id="previewOverlay" viewBox="0 0 640 360" aria-hidden="true"><path d="M300 180h40M320 160v40" stroke="#4fd1c5" fill="none"/></svg><div class="preview-empty" id="previewEmpty">连接设备后开启画面</div><span class="stage" id="stage">待命</span></div><p id="previewInfo" class="hint">等待实时画面</p><p id="observationInfo" class="hint">尚无实时画面</p><div class="switch-row"><button class="button" id="cameraOn">开启画面</button><button class="button" id="cameraOff">关闭画面</button></div></section>
   <div class="status" id="status" role="status" aria-live="polite"></div>
+  <p id="startupStatus" class="hint" role="status"></p>
   <nav class="quick-actions" aria-label="取景操作"><button id="findPerson" class="button primary">找人体</button><button id="findFace" class="button">找人脸</button><button id="findReference" class="button">给图找它</button><button id="quickCapture" class="button">拍一张</button></nav>
   <section class="card task-panel" id="tasks"><h2>配置目标并执行</h2><details id="newTask" open><summary>1. 选择目标，填写要求</summary><p class="hint">文字物品默认选择“其他物品”。找人请明确选择人脸或人体；人脸对准脸部，人体对准整个人。填写目标后点“保存并开始”。明确只找一个时先看当前朝向，再就近寻找，确认后即可居中复核；多个或全部目标仍按六点拍摄、识别和汇总。每个成功目标亮灯2秒，结束回到已保存中位。</p>
     <p class="hint" id="readiness" hidden>先在设备前标定并开启预览，再开始任务。保存目标不会自行运动。</p>
@@ -44,11 +45,12 @@
       <details><summary>执行日志</summary><ol class="events" id="taskEvents"></ol></details></div><h2>任务管理器</h2><p class="hint">每行直接查看、编辑、开始／继续、停止或删除。编辑仅保存；删除任务保留照片。显示最近50条。</p><div class="switch-row"><input id="taskSearch" aria-label="搜索任务" placeholder="搜索目标或任务编号"><select id="taskFilter" aria-label="筛选任务状态"><option value="">全部状态</option><option value="queued">待执行</option><option value="running">执行中</option><option value="paused">已暂停</option><option value="completed">已完成</option><option value="failed">未完成</option><option value="stopped">已停止</option><option value="interrupted">已中断</option></select></div><p class="hint" id="taskCount"></p><div class="task-table-wrap"><table class="task-table"><thead><tr><th scope="col">任务 / 编号</th><th scope="col">类别 / 数量</th><th scope="col">状态</th><th scope="col">更新时间</th><th scope="col">操作</th></tr></thead><tbody id="taskHistory"></tbody></table></div><p class="hint" id="taskTableEmpty" hidden>没有符合条件的任务</p>
   </section>
 
+  <section class="card" id="volumePanel" style="margin-top:20px"><h2>音箱音量 <span id="volumeValue">待读取</span></h2><p class="hint">调节机器人当前音箱的声音，任务执行中也可调节。</p><label class="field" for="speakerVolume">播放音量<input id="speakerVolume" aria-label="音箱播放音量" type="range" min="0" max="100" step="1" value="0" disabled style="width:100%;accent-color:var(--accent)"></label><div class="switch-row"><button class="button" id="volumeDown" disabled>−10</button><button class="button" id="volumeUp" disabled>＋10</button><button class="button" id="volumeRefresh" disabled>刷新音量</button></div><p class="hint" id="volumeStatus" aria-live="polite">连接设备后读取实际音量。</p></section>
   <section class="card" id="bluetoothPanel" style="margin-top:20px"><h2>蓝牙耳机 / 音箱</h2><p class="hint">连接的是机器人附近的设备。蓝牙音箱只负责播报，仍需麦克风；耳机收音须支持HFP，音质低于音乐模式。设备先进入配对模式，并断开手机连接。此处只切换本项目音频。</p><div class="switch-row"><button class="button" id="bluetoothRefresh">刷新蓝牙状态</button><button class="button" id="bluetoothPower" disabled>开启蓝牙</button><button class="button" id="bluetoothScan" disabled>扫描附近设备（约8秒）</button></div><p class="hint" id="bluetoothStatus" role="status" aria-live="polite">点击刷新检查机器人蓝牙；不会自动扫描或配对。内置蓝牙可能为云台串口关闭，可使用USB蓝牙适配器。</p><div class="task-form" style="margin-top:12px"><label>附近 / 已配对设备<select id="bluetoothDevice"><option value="">请先扫描或刷新</option></select></label><label>音频用途<select id="bluetoothProfile"><option value="a2dp">仅蓝牙播报（保留原麦克风）</option><option value="hfp">蓝牙耳机收音＋播报（HFP通话）</option></select></label></div><div class="switch-row" style="margin-top:12px"><button class="button" id="bluetoothPair" disabled>配对并信任</button><button class="button" id="bluetoothConnect" disabled>连接</button><button class="button primary" id="bluetoothSelect" disabled>使用所选音频用途</button><button class="button" id="bluetoothDisconnect" disabled>断开</button><button class="button" id="bluetoothTest" disabled>播放测试音</button><button class="button warn" id="bluetoothSystem" disabled>恢复原音频</button></div><p class="hint" id="bluetoothRoute">当前沿用原音频配置；连接成功后还需选择音频用途。</p></section>
 
   <details id="maintenance" class="maintenance"><summary>高级 / 维修</summary><p class="hint">日常取景不需要填写视场。无编码器设备首次安装、断电或手动掰动后，须在现场恢复已知位置和安全范围；未知位置不允许运动。</p>
-  <section class="card task-panel"><h2>确认计划安全范围</h2><p class="hint">先手动回中并确认方向。以下范围相对于已保存的默认中位；无需测量墙面或视场。单目标从当前朝向就近寻找，验证成功可提前结束；多个或全部目标仍拍摄六点并汇总识别。逐目标拍照复核、亮灯2秒，最后回到已保存中位。“全部”表示完成计划范围，未测视场可能遗漏采样间隙。重启后须重新确认。</p><div class="task-form"><label>向左范围（度）<input id="bound-left" type="number" value="60" min="0" max="180"></label><label>向右范围（度）<input id="bound-right" type="number" value="60" min="0" max="180"></label><label>向上范围（度）<input id="bound-up" type="number" value="30" min="0" max="120"></label><label>向下范围（度）<input id="bound-down" type="number" value="10" min="0" max="120"></label><label>水平响应方向（1/-1）<input id="bound-xsign" type="number" value="1"></label><label>垂直响应方向（1/-1）<input id="bound-ysign" type="number" value="-1"></label></div><p class="hint">现场点“向右”后静止物体往左移，水平填1；点“向上”后物体往下移，垂直填-1。效果相反则填相反值。</p><label><input type="checkbox" id="boundedConfirmed">我在设备前，已用1°验证两个轴方向，确认上述整个范围安全且当前位置已知</label><button class="button" id="saveBounded">确认限定范围（不运动）</button><p id="boundedInfo" class="hint"></p></section>
-  <section class="card task-panel"><details><summary>完整视场标定（多目标扫描使用）</summary><p class="hint">这里保存物理测量结果，不驱动云台，不覆盖原默认中位；服务重启后须重新确认。方向1表示向该轴正向转动能将画面右侧/下侧目标移向中心，反之填-1。</p><div class="task-form" id="calibrationFields"></div><label><input type="checkbox" id="measured">我在设备前，已测量视场、方向、最小步长、回差及安全范围，并确认当前位置</label><button class="button" id="saveCalibration">保存完整标定确认（不运动）</button></details></section>
+  <section class="card task-panel"><h2>确认计划安全范围</h2><p class="hint">先手动回中并确认方向。以下范围相对于已保存的默认中位；无需测量墙面或视场。单目标从当前朝向就近寻找，验证成功可提前结束；多个或全部目标仍拍摄六点并汇总识别。逐目标拍照复核、亮灯2秒，最后回到已保存中位。“全部”表示完成计划范围，未测视场可能遗漏采样间隙。启用反馈自检后重启自动校验，未启用时需现场恢复。</p><div class="task-form"><label>向左范围（度）<input id="bound-left" type="number" value="60" min="0" max="180"></label><label>向右范围（度）<input id="bound-right" type="number" value="60" min="0" max="180"></label><label>向上范围（度）<input id="bound-up" type="number" value="30" min="0" max="120"></label><label>向下范围（度）<input id="bound-down" type="number" value="10" min="0" max="120"></label><label>水平响应方向（1/-1）<input id="bound-xsign" type="number" value="1"></label><label>垂直响应方向（1/-1）<input id="bound-ysign" type="number" value="-1"></label></div><p class="hint">现场点“向右”后静止物体往左移，水平填1；点“向上”后物体往下移，垂直填-1。效果相反则填相反值。</p><label><input type="checkbox" id="boundedConfirmed">我在设备前，已用1°验证两个轴方向，确认上述整个范围安全且当前位置已知</label><button class="button" id="saveBounded">确认限定范围（不运动）</button><p id="boundedInfo" class="hint"></p></section>
+  <section class="card task-panel"><details><summary>完整视场标定（多目标扫描使用）</summary><p class="hint">这里保存物理测量结果，不驱动云台，不覆盖原默认中位；启用位置反馈自检后，重启自动校验；首次安装或改变安装位置需重新确认范围。方向1表示向该轴正向转动能将画面右侧/下侧目标移向中心，反之填-1。</p><div class="task-form" id="calibrationFields"></div><label><input type="checkbox" id="measured">我在设备前，已测量视场、方向、最小步长、回差及安全范围，并确认当前位置</label><button class="button" id="saveCalibration">保存完整标定确认（不运动）</button></details></section>
   <div class="grid">
     <section class="card"><h2>云台方向</h2>
       <div class="position"><div><small>当前位置</small><strong id="position">当前位置未知</strong></div><button class="button primary" id="center">回中校准</button></div>
@@ -56,7 +58,7 @@
       <div class="angle-row"><label for="angle">每次转动</label><input id="angle" type="number" min="1" max="180" step="1" value="30"><span class="hint">1–180°；云台会执行安全范围校验</span></div>
       <button class="button full" id="saveCenter" disabled>将当前位置设为默认中位</button>
       <p class="hint" id="defaultCenter">默认中位：尚未读取</p>
-      <p class="hint">保存中位不会移动摄像头，以后回中会到保存的位置。重启后须回中确认软件参考位置。没有编码器，无法读取手动掰动后的实际角度；手动调整过请勿直接保存软件坐标。</p>
+      <p class="hint">保存中位不会移动摄像头，以后回中会到保存的位置。启用反馈自检的设备重启后读取实际角度；未启用时需现场恢复位置。手动调整过请勿直接保存旧软件坐标。</p>
     </section>
     <section class="card"><h2>照明与拍照</h2>
       <div class="switch-row"><button class="button warn" id="lightOn">打开照明灯</button><button class="button" id="lightOff">关闭照明灯</button></div>
@@ -78,13 +80,14 @@
   const historyNodes=new Map(),eventNodes=new Map(),targetNodes=new Map(),imageCache=new Map();
   const phaseLabels={photo_recheck_not_detected:'未识别到目标，原地复核',photo_recheck_service:'识别服务暂不可用，原地复核',photo_recheck_quality:'照片质量不合格，原地复核',photo_recheck_association:'目标关联未确认，原地复核',photo_recheck_ambiguous:'多个候选未确认，原地复核',single_sampling:'就近采样寻找一个目标',single_analyzing:'等待当前图像识别',single_targets:'确认单目标',stream_sampling:'六点拍摄并上传',stream_analyzing:'等待六张识别',stream_targets:'汇总目标',stream_supplement:'补充关联视角',stream_aligning:'正在对准目标',stream_verifying:'已到估算位置，正在复核',stream_signal:'提示灯亮2秒后关闭',finished:'本轮处理结束',paired_sampling:'双图分组采样',paired_analyzing:'本组两路识别',paired_supplement:'补充关联视角',paired_aligning:'正在对准目标',paired_verifying:'已到估算位置，正在复核',paired_signal:'提示灯亮2秒后关闭',returning_origin:'正在返回本轮原位',returning_home:'正在回正摄像头',estimated_move:'按六点照片估算角度调整',position_photo:'定位已完成，正在保存附加照片',completion_signal:'目标已确认，提示灯亮2秒后关闭',six_point_sampling:'六点快速采样',six_point_analyzing:'六张采样线上识别',estimated_align:'估算快速定位',capturing:'拍照中',verifying:'照片复核中',self_check:'设备自检',recognizing:'线上识别中，云台等待',reobserving:'画面已变化，正在重新观察',searching:'搜索目标',coarse_align:'粗定位',fine_align:'精定位',stabilizing:'稳定确认'};
   const live = task => task && ['queued','running','paused','stopping','interrupted','awaiting_confirmation'].includes(task.state);
+  const startupMessage=()=>state.data.startup_check?.state!=='disabled'?(state.data.startup_check?.message||''):'';
   function missingPreparation(goal=state.task?.goal){
     const d=state.data,reasons=[];
     if(!state.connected)return ['尚未连接设备，请点击“连接 / 刷新”'];
-    if(!d.calibrated)reasons.push('当前位置未知，请在现场点“回中校准”');
+    if(!d.calibrated&&!startupMessage())reasons.push('当前位置未知，请在现场点“回中校准”');
     if(!d.camera_active)reasons.push('实时预览未开启，请点“现场开启预览”');
     else if(!d.camera_fresh)reasons.push(d.camera_error||'预览尚无新鲜画面，请等待或检查相机');
-    if(!d.execution_ready)reasons.push(d.calibration?'已有安全范围；请在现场恢复已保存中位后复用，无需重填参数':'首次安装须在高级维修中确认安全范围');
+    if(!d.execution_ready)reasons.push(startupMessage()||(d.calibration?'已有安全范围；请在现场恢复已保存中位后复用，无需重填参数':'首次安装须在高级维修中确认安全范围'));
     if(d.calibration?.mode==='bounded' && goal?.quantity==='all' && goal?.framing_version!==2 && !['paired_scan_as_you_go','scan_then_align'].includes(goal?.execution_mode))reasons.push('限定范围模式只找一个目标，全部目标需要完整视场标定');
     if(d.camera_fresh && d.capabilities?.[goal?.target_kind]===false)reasons.push('该目标检测能力不可用，请检查模型');
     if(state.operator?.occupied&&!state.operator.operator&&(live(state.data.active_task)||state.data.operation_in_progress))reasons.push('其他控制端正在操作，当前为观看模式');
@@ -105,6 +108,7 @@
     if(!state.connected)return ['connect','连接设备'];
     if(state.task?.state==='interrupted'&&missingPreparation().length)return ['taskStop','前往停止旧任务'];
     if(!state.task)return ['goal','前往保存或选择任务'];
+    if(!state.data.execution_ready&&startupMessage())return state.data.startup_check.state==='checking'?null:['maintenance','查看自检问题'];
     if(!state.data.calibrated)return ['center','前往回中校准'];
     if(!state.data.camera_active)return ['cameraOn','前往开启预览'];
     if(!state.data.camera_fresh)return ['refreshTasks','前往刷新画面状态'];
@@ -123,7 +127,7 @@
     return task.state==='paused'?'准备已完成，可以继续；请确认现场安全。':'准备已完成，可以开始；请确认现场安全。';
   }
   const updateButtons = () => {
-    updateHistoryButtons();updateBluetoothButtons();
+    updateHistoryButtons();updateBluetoothButtons();updateVolumeButtons();
     const preparing=state.task?.state==='queued' && Array.isArray(state.task.events) && !state.task.events.some(e=>e.kind==='started');
     const viewer=Boolean(state.operator?.occupied&&!state.operator.operator&&(live(state.data.active_task)||state.data.operation_in_progress));
     const blocked=state.busy || !state.connected || viewer || (live(state.task) && !preparing);
@@ -141,7 +145,8 @@
     $('targetCountField').hidden=$('quantity').value!=='count';
     const draftMissing=missingPreparation({target_kind:$('targetKind').value,quantity:$('quantity').value,framing_version:2});
     $('goalReadiness').textContent=draftMissing.length?'开始前需要：'+draftMissing.join('；'):'准备完成：一个目标就近寻找；多个或全部目标六点识别汇总 → 居中拍照复核 → 亮灯2秒 → 回到已保存中位。';
-    $('recoverCenter').hidden=!state.connected||state.data.calibrated||!state.data.default_center;
+    $('startupStatus').textContent=state.connected?startupMessage():'';
+    $('recoverCenter').hidden=!state.connected||state.data.calibrated||!state.data.default_center||state.data.startup_check?.state==='checking';
     $('recoverCenter').disabled=blocked||Boolean(live(state.task)&&!preparing);
     $('taskEdit').disabled=!state.connected||state.busy||state.taskBusy||state.controlBusy||!['queued','stopped','completed','failed','interrupted'].includes(state.task?.state);$('startReference').disabled=$('startReference').disabled||Boolean(state.editing);$('createTask').textContent=state.editing?'保存修改（不执行）':'仅保存目标';$('cancelEdit').hidden=!state.editing;
     $('taskPause').hidden=state.task?.state!=='running';$('taskResume').hidden=state.task?.state!=='paused';
@@ -151,8 +156,8 @@
     for(const [id,action] of Object.entries({taskStart:'start',taskRestart:'restart',taskDelete:'delete',taskPause:'pause',taskResume:'resume',taskStop:'stop',taskTakeover:'takeover'}))$(id).disabled=!allowedControl(action);
     const hint=readinessText();$('taskReadiness').textContent=hint;$('readiness').textContent=hint;$('readiness').hidden=missingPreparation().length===0;$('taskStart').title=hint;
     const next=preparationTarget();$('prepareTask').hidden=!next||['running','stopping','awaiting_confirmation'].includes(state.task?.state);if(next)$('prepareTask').textContent=next[1];
-    $('manualReadiness').textContent=!state.connected?'尚未连接设备，请连接刷新。':(live(state.task)&&!preparing)?'当前任务占用控制权，请先停止任务或明确手动接管。':!state.data.calibrated?'方向键暂不可用：请先在现场点击“回中校准”；这会真实转动云台。':'手动方向控制已就绪；自动任务仍须开启预览并确认安全范围。';
-    $('boundedInfo').textContent=state.data.calibration?.mode==='bounded'?`已确认范围：X ${state.data.calibration.x_min}～${state.data.calibration.x_max}°，Y ${state.data.calibration.y_min}～${state.data.calibration.y_max}°；${state.data.execution_ready?'本次开机确认有效':'须重新现场确认'}`:'';
+    $('manualReadiness').textContent=!state.connected?'尚未连接设备，请连接刷新。':(live(state.task)&&!preparing)?'当前任务占用控制权，请先停止任务或明确手动接管。':startupMessage()?(state.data.execution_ready?'位置与已保存范围已就绪，可直接对话下达任务。':startupMessage()):!state.data.calibrated?'方向键暂不可用：请先在现场点击“回中校准”；这会真实转动云台。':'手动方向控制已就绪；自动任务仍须开启预览并确认安全范围。';
+    $('boundedInfo').textContent=state.data.calibration?.mode==='bounded'?`已确认范围：X ${state.data.calibration.x_min}～${state.data.calibration.x_max}°，Y ${state.data.calibration.y_min}～${state.data.calibration.y_max}°；${state.data.execution_ready?'本次开机确认有效':startupMessage()||'须重新现场确认'}`:'';
   };
   $('prepareTask').onclick=()=>{const next=preparationTarget();if(!next)return;if(['center','boundedConfirmed'].includes(next[0]))$('maintenance').open=true;if(next[0]==='goal')$('newTask').open=true;$(next[0]).scrollIntoView?.({behavior:'smooth',block:'center'});$(next[0]).focus?.();};
   const API_ROOT = location.pathname.startsWith('/vision/') ? '/vision/api' : '/api';
@@ -200,7 +205,7 @@
     } catch (e) { $('photo').innerHTML = '<div class="empty">照片加载失败，请刷新重试；无需重新拍照</div>'; }
   }
   async function action(fn) { if (state.busy) return; state.busy = true; updateButtons(); setStatus('正在执行…'); try { const data = await fn(); if (!data || typeof data !== 'object') throw new Error('设备返回数据为空'); render(data); if (data.name) await showPhoto(data.name); setStatus(data.message || '操作完成'); } catch (e) { if(e.status===401||e.status===403)state.connected=false;setStatus(e.message+'；本次结果未确认，保留上次状态。请刷新确认，不要重复发送动作。',true); } finally { state.busy = false; await releaseIdleControl();updateButtons(); } }
-  $('connect').onclick = () => { if (state.busy || state.taskBusy || state.controlBusy || state.stopBusy) return; closeLive();state.abort?.abort();state.abort=typeof AbortController==='function'?new AbortController():null;clearImageCache();state.epoch++;state.pageHidden=false;state.controlLeaseDisabled=false;state.controlLeaseSuspended=false;state.controlLeaseSnapshot=null;state.streamTasks=new Map();state.referenceSelection=(state.referenceSelection||0)+1;state.referenceData=null;state.uploadedSelection=null;state.referenceReading=false;state.referenceInvalid=false;clearSavedReference();state.connected = false; state.data = {};state.controlTasks=new Map();state.releaseFailed=false;state.bluetooth=null;state.bluetoothBusy=false;state.historyBusy=false;$('bluetoothDevice').textContent='';$('bluetoothStatus').textContent='请刷新蓝牙状态';$('bluetoothRoute').textContent='音频用途尚未读取'; state.task=null;state.editing=null; state.pending=null; state.stopPending=null;$('tasks').hidden=false;$('photo').textContent='尚未读取照片';if(state.photoURL){URL.revokeObjectURL(state.photoURL);state.photoURL=null;} state.token = $('token').value.trim(); state.student=$('studentId').value.trim(); state.device=$('deviceId').value.trim(); sessionStorage.setItem(tokenKey, state.token); sessionStorage.setItem('visionStudent',state.student); sessionStorage.setItem('visionDevice',state.device); return action(async()=>{const result=await refresh();openLive();return result;}); };
+  $('connect').onclick = () => { if (state.busy || state.taskBusy || state.controlBusy || state.stopBusy) return; closeLive();state.abort?.abort();state.abort=typeof AbortController==='function'?new AbortController():null;clearImageCache();state.epoch++;state.volume=null;state.volumeBusy=false;state.volumeStale=true;$('volumeValue').textContent='待读取';$('volumeStatus').textContent='连接设备后读取实际音量。';state.pageHidden=false;state.controlLeaseDisabled=false;state.controlLeaseSuspended=false;state.controlLeaseSnapshot=null;state.streamTasks=new Map();state.referenceSelection=(state.referenceSelection||0)+1;state.referenceData=null;state.uploadedSelection=null;state.referenceReading=false;state.referenceInvalid=false;clearSavedReference();state.connected = false; state.data = {};state.controlTasks=new Map();state.releaseFailed=false;state.bluetooth=null;state.bluetoothBusy=false;state.historyBusy=false;$('bluetoothDevice').textContent='';$('bluetoothStatus').textContent='请刷新蓝牙状态';$('bluetoothRoute').textContent='音频用途尚未读取'; state.task=null;state.editing=null; state.pending=null; state.stopPending=null;$('tasks').hidden=false;$('photo').textContent='尚未读取照片';if(state.photoURL){URL.revokeObjectURL(state.photoURL);state.photoURL=null;} state.token = $('token').value.trim(); state.student=$('studentId').value.trim(); state.device=$('deviceId').value.trim(); sessionStorage.setItem(tokenKey, state.token); sessionStorage.setItem('visionStudent',state.student); sessionStorage.setItem('visionDevice',state.device); return action(async()=>{const result=await refresh();openLive();await volumeOperation();return result;}); };
   $('saveCenter').onclick = () => {
     if (state.busy || !state.connected || !state.data.calibrated) return;
     const {x, y} = state.data;
@@ -490,7 +495,7 @@
     });
     for(const [key,card] of targetNodes)if(!wanted.has(key)){card.section.remove?.();targetNodes.delete(key);}
   }
-  if(window.addEventListener){window.addEventListener('pagehide',()=>{state.pageHidden=true;closeLive();state.abort?.abort();clearImageCache();clearSavedReference();if(state.timer!==null)clearTimeout(state.timer);if(state.photoURL)URL.revokeObjectURL(state.photoURL);});document.addEventListener('visibilitychange',()=>{if(document.hidden){closeLive();if(state.timer!==null)clearTimeout(state.timer);}else{state.pageHidden=false;openLive();startControlLease();if(!state.socket||state.socket.readyState!==1)poll();}});}
+  if(window.addEventListener){window.addEventListener('pagehide',()=>{state.pageHidden=true;invalidateVolume();closeLive();state.abort?.abort();clearImageCache();clearSavedReference();if(state.timer!==null)clearTimeout(state.timer);if(state.photoURL)URL.revokeObjectURL(state.photoURL);});document.addEventListener('visibilitychange',()=>{if(document.hidden){invalidateVolume();closeLive();if(state.timer!==null)clearTimeout(state.timer);}else{state.pageHidden=false;volumeOperation();openLive();startControlLease();if(!state.socket||state.socket.readyState!==1)poll();}});}
   function renderChecklist(){
     const items=[['连接',state.connected,'showConnection'],['相机',state.data.camera_fresh,'cameraOn'],['安全准备',state.data.execution_ready,'maintenance']];
     // Stable keyed controls, one checklist for the whole page.
@@ -536,6 +541,34 @@
     const wanted=new Set();(task.events||[]).forEach(event=>{const key=task.task_id+':'+event.sequence;wanted.add(key);let li=eventNodes.get(key);if(!li){li=document.createElement('li');eventNodes.set(key,li);$('taskEvents').appendChild(li);}li.textContent=(eventLabels[event.kind]||event.kind)+' '+JSON.stringify(event.data||{});});
     for(const [key,node] of eventNodes)if(!wanted.has(key)){node.remove?.();eventNodes.delete(key);}
   }
+  function invalidateVolume(){state.volumeRevision=(state.volumeRevision||0)+1;state.volumeBusy=false;state.volumeStale=true;updateVolumeButtons();}
+  function updateVolumeButtons(){
+    const unavailable=!state.connected||state.volumeBusy||state.volumeStale||!state.volume?.available;
+    $('speakerVolume').disabled=Boolean(unavailable);$('volumeDown').disabled=Boolean(unavailable||state.volume?.volume<=0);$('volumeUp').disabled=Boolean(unavailable||state.volume?.volume>=100);
+    $('volumeRefresh').disabled=!state.connected||Boolean(state.volumeBusy);
+  }
+  function renderVolume(data){
+    const ready=data.available===true&&Number.isInteger(data.volume)&&data.volume>=0&&typeof data.output_id==='string';
+    state.volume={...data,available:ready};state.volumeStale=!ready;
+    $('volumeValue').textContent=ready?data.volume+'%'+(data.muted?'（静音）':''):'不可用';
+    if(ready)$('speakerVolume').value=String(Math.min(100,data.volume));
+    $('volumeStatus').textContent=ready?(data.device||'当前音箱')+' · 已读取实际音量':(data.message||'音量读取失败，请刷新核对');updateVolumeButtons();
+  }
+  async function volumeOperation(value){
+    if(state.volumeBusy||!state.connected||document.hidden||state.pageHidden)return;
+    const writing=value!==undefined;
+    if(writing&&(!state.volume?.available||state.volumeStale||!Number.isInteger(value)||value<0||value>100))return;
+    const epoch=state.epoch,revision=state.volumeRevision=(state.volumeRevision||0)+1;const current=()=>epoch===state.epoch&&revision===state.volumeRevision;state.volumeBusy=true;updateVolumeButtons();$('volumeStatus').textContent=writing?'正在设置音量…':'正在读取音量…';
+    try{const result=await call('/audio/volume',writing?{method:'POST',body:JSON.stringify({volume:value,output_id:state.volume.output_id})}:{});if(!current()||document.hidden||state.pageHidden)return;renderVolume(result);}
+    catch(e){if(current()&&!document.hidden&&!state.pageHidden){state.volumeStale=true;if(state.volume?.available){$('speakerVolume').value=String(Math.min(100,state.volume.volume));$('volumeValue').textContent=state.volume.volume+'%（上次读取）';}$('volumeStatus').textContent='音量'+(writing?'设置未确认':'读取失败')+'：'+e.message+'；请刷新核对。';}}
+    finally{if(current()){state.volumeBusy=false;updateVolumeButtons();}}
+  }
+  $('volumeRefresh').onclick=()=>volumeOperation();
+  $('speakerVolume').oninput=()=>{if(!$('speakerVolume').disabled)$('volumeValue').textContent=$('speakerVolume').value+'%（待设置）';};
+  $('speakerVolume').onchange=()=>volumeOperation(Number($('speakerVolume').value));
+  $('volumeDown').onclick=()=>!$('volumeDown').disabled&&volumeOperation(Math.max(0,state.volume.volume-10));
+  $('volumeUp').onclick=()=>!$('volumeUp').disabled&&volumeOperation(Math.min(100,state.volume.volume+10));
+
   function updateBluetoothButtons(){
     const b=state.bluetooth,device=b?.devices?.find(d=>d.address===$('bluetoothDevice').value);
     const idle=!state.data.operation_in_progress&&!['running','paused','stopping','interrupted','awaiting_confirmation'].includes(state.data.active_task?.state);
@@ -560,7 +593,7 @@
     if(state.bluetoothBusy||!state.connected)return;
     if(body&&!window.confirm(body.action==='test_output'?'在机器人所选音频设备播放半秒测试音？':body.action==='pair'?'配对并信任所选耳机或音箱，允许它以后重新连接？':body.action==='select'?'切换本项目收音／播报设备？当前语音收音会重新连接。':'确认执行此蓝牙配置操作？'))return;
     const epoch=state.epoch;state.bluetoothBusy=true;updateBluetoothButtons();$('bluetoothStatus').textContent=body?'正在执行蓝牙操作，请稍候…':'正在读取蓝牙状态…';
-    try{let result;if(body){await ensureTaskControl();result=await call('/bluetooth',{method:'POST',body:JSON.stringify(body)});}const data=await call('/bluetooth');if(epoch!==state.epoch)return;renderBluetooth(data);if(result)$('bluetoothStatus').textContent=result.message+'；'+(data.message||'');}
+    try{let result;if(body){await ensureTaskControl();result=await call('/bluetooth',{method:'POST',body:JSON.stringify(body)});}const data=await call('/bluetooth');if(epoch!==state.epoch)return;renderBluetooth(data);if(result){$('bluetoothStatus').textContent=result.message+'；'+(data.message||'');state.volumeStale=true;await volumeOperation();}}
     catch(e){if(epoch===state.epoch)$('bluetoothStatus').textContent='未完成：'+e.message+'。请刷新核对；不会自动重新配对或切换。';}
     finally{if(epoch===state.epoch){state.bluetoothBusy=false;await releaseIdleControl();updateBluetoothButtons();}}
   }

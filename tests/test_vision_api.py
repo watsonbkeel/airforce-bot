@@ -188,7 +188,7 @@ const settle = () => new Promise(resolve=>setImmediate(resolve));
   assert.equal(node('saveCenter').disabled,true);
   node('token').value='test-token'; node('connect').onclick(); await settle();
   assert.equal(node('saveCenter').disabled,false);
-  node('saveCenter').onclick(); assert.equal(calls.length,1);
+  node('saveCenter').onclick(); assert.equal(calls.filter(c=>c.options.method==='POST').length,0,'unconfirmed center save must not mutate; status and volume reads are allowed');
   result={ok:true,lights_on:true}; node('lightOn').onclick(); await settle();
   assert.equal(node('position').textContent,'X -50° · Y 0°');
   confirmed=true; result={ok:true,default_center:{x:-50,y:0},message:'已保存'};

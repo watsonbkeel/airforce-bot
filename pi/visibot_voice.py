@@ -19,6 +19,7 @@ from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 import httpx
 from .visibot_http import SpeechHTTP
+from .visibot_capture import LiveLocalDecoder
 from .audio import VoiceActivity,find_usb_mic,split_vision_wake,amplify
 from .vision_bluetooth import capture_device, playback_device, audio_environment, capture_command, playback_command, read_route, audio_path
 from .vision import parse_vision_command
@@ -187,6 +188,7 @@ class Speech:
         self._owns_http=speech_http is None
         self.closed=closed;self.messages=queue.Queue(maxsize=24);self.playing=False;self.player=None;self.guard_until=0.
         self.epoch=0;self.recent_sentences=deque(maxlen=180)
+        self._ack_queued_at=0.
         self.state_lock=threading.RLock();self._play_epoch=None;self._active_text=None;self._cancelled_ack_epoch=None
         self.cache=PromptCache(os.environ.get('VISIBOT_PROMPT_CACHE', '/opt/airforce-bot/data/visibot-prompts'))
         self.thread=threading.Thread(target=self.run,daemon=True);self.thread.start()
@@ -201,6 +203,7 @@ class Speech:
     def say(self,text):
         text=speech_text(text)
         if text in (ACK,PROMPTS['stopping'],PROMPTS['stopped']):self.clear_pending()
+        if text==ACK:self._ack_queued_at=time.monotonic()
         try:self.messages.put_nowait((self.epoch,text))
         except queue.Full:LOG.warning('播报队列已满，状态仍可在网页查看')
     def is_recent_prompt(self,text):
@@ -237,6 +240,8 @@ class Speech:
                     or (self._active_text==ACK and self._play_epoch==self._cancelled_ack_epoch)):return
                 self.playing=True
                 player=subprocess.Popen(playback_command(device),stdin=subprocess.PIPE,env=audio_environment());self.player=player
+                if self._active_text==ACK:
+                    LOG.info('视觉唤醒播报开始 queue_ms=%d',round((time.monotonic()-self._ack_queued_at)*1000))
             player.communicate(data,timeout=90)
             if player.returncode:raise RuntimeError('音频播放失败')
         finally:
@@ -300,9 +305,16 @@ class DeviceASR:
         with self.http.connection() as client:
             for attempt in (1,2):
                 if guard is not None and not guard():raise RuntimeError('视觉识别指令已撤销，未上传音频')
-                response=client.post(base+'/speech/asr', content=wav, headers={
-                    'Authorization':'Bearer '+token,'X-Vision-Device':os.environ.get('VISION_DEVICE_ID','camera'),
-                    'Content-Type':'audio/wav'})
+                try:
+                    response=client.post(base+'/speech/asr', content=wav, headers={
+                        'Authorization':'Bearer '+token,'X-Vision-Device':os.environ.get('VISION_DEVICE_ID','camera'),
+                        'Content-Type':'audio/wav'})
+                except (httpx.ConnectTimeout,httpx.ConnectError) as exc:
+                    # No audio body was sent. Share the existing two-attempt
+                    # budget with upload-408 recovery; never retry uncertain I/O.
+                    if attempt!=1:raise
+                    LOG.warning('视觉识别连接重试 attempt=2 type=%s',type(exc).__name__)
+                    continue
                 # The gateway's 408 means its upload body deadline elapsed
                 # before ASR invocation. Retry that exact full WAV once, on
                 # this same worker; other errors never trigger retransmission.
@@ -471,7 +483,7 @@ class CommandPipeline:
                 self.speech.say(ACK);ack_epoch=self.speech.epoch
         elif not active:return False
         with self.lock:
-            if (not wake and self.pending_epoch==self.epoch and (not rest or not confident)):
+            if (not wake and self.pending_epoch==self.epoch and (len(compact)<=1 or not confident)):
                 # Keep the full first utterance in flight. Vosk need not decode
                 # every command: when no request is pending even empty local
                 # text is still passed to cloud ASR, never used as a fallback.
@@ -545,17 +557,23 @@ class ChineseRecognizer:
     def __init__(self,model):
         import vosk
         self.decoder=vosk.KaldiRecognizer(model,16000);self.decoder.SetWords(True)
-        self.decoder.AcceptWaveform(b'\0'*32000);self.decoder.FinalResult();self.decoder.Reset()
+        self.decoder.AcceptWaveform(b'\0'*32000);self.decoder.FinalResult();self.reset()
+    def reset(self):
+        self.decoder.Reset();self.results=[]
+    def feed(self,pcm):
+        if self.decoder.AcceptWaveform(pcm):self.results.append(json.loads(self.decoder.Result()))
+    def finish(self):
+        try:
+            parts=self.results+[json.loads(self.decoder.FinalResult())]
+            words=[word for part in parts for word in part.get('result',[])]
+            return (' '.join(part['text'] for part in parts if part.get('text')),
+                    sum(w.get('conf',0) for w in words)/len(words) if words else 0)
+        finally:self.reset()
     def __call__(self,wav):
         try:
             with wave.open(io.BytesIO(wav),'rb') as stream:pcm=stream.readframes(stream.getnframes())
-            ended=self.decoder.AcceptWaveform(pcm)
-            head=json.loads(self.decoder.Result()) if ended else {}
-            tail=json.loads(self.decoder.FinalResult())
-            result={'text':' '.join(x for x in (head.get('text',''),tail.get('text','')) if x),'result':head.get('result',[])+tail.get('result',[])}
-            words=result['result']
-            return result.get('text',''),sum(w.get('conf',0) for w in words)/len(words) if words else 0
-        finally:self.decoder.Reset()
+            self.feed(pcm);return self.finish()
+        finally:self.reset()
 
 
 def voice_loop(closed):
@@ -571,8 +589,9 @@ def voice_loop(closed):
     # must work even after the USB headset has been removed.
     gain=float(os.environ.get('MIC_GAIN','1'));threshold=float(os.environ.get('VAD_THRESHOLD','450'))
     if not .25<=gain<=8 or not 50<=threshold<=10000:raise ValueError('麦克风参数无效')
-    vad=create_voice_vad(threshold=threshold);pcm_chunks=PCMChunkBuffer()
-    proc=None;selector=selectors.DefaultSelector();capture_revision=None;next_retry=0.;last_audio_error=None;utterance_echo=False
+    local=LiveLocalDecoder(recognize,pipeline,threshold=threshold,silence_chunks=VOICE_SILENCE_CHUNKS)
+    pcm_chunks=PCMChunkBuffer()
+    proc=None;selector=selectors.DefaultSelector();capture_revision=None;next_retry=0.;last_audio_error=None
     def close_capture():
         nonlocal proc
         pcm_chunks.reset()
@@ -588,13 +607,15 @@ def voice_loop(closed):
         while not closed.is_set():
             revision=(audio_path().stat().st_mtime_ns if audio_path().is_file() else 0)
             if revision!=capture_revision:
-                close_capture();capture_revision=revision;vad.reset();utterance_echo=False;pipeline.invalidate();next_retry=0.
+                close_capture();capture_revision=revision
+                with pipeline.lock:local.invalidate();pipeline.invalidate()
+                next_retry=0.
             if proc is None and time.monotonic()>=next_retry:
                 try:
                     route=read_route()
                     base_capture=find_usb_mic() if capture=='auto' and not route.get('microphone') else capture
                     device=capture_device(base_capture)
-                    proc=subprocess.Popen(capture_command(device),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=audio_environment())
+                    proc=subprocess.Popen(capture_command(device),stdout=subprocess.PIPE,env=audio_environment())
                     selector.register(proc.stdout,selectors.EVENT_READ);last_audio_error=None
                     LOG.info('视觉麦克风流已连接 type=%s','bluetooth' if device.startswith('pulse:') else 'configured')
                 except (OSError,RuntimeError) as exc:
@@ -604,24 +625,24 @@ def voice_loop(closed):
             events=selector.select(timeout=.2) if proc else []
             if not proc:closed.wait(.2)
             chunk=os.read(proc.stdout.fileno(),3200) if events else b''
-            if events and not chunk:close_capture();vad.reset();utterance_echo=False;pipeline.invalidate();next_retry=time.monotonic()+2
+            if events and not chunk:
+                close_capture()
+                with pipeline.lock:local.invalidate();pipeline.invalidate()
+                next_retry=time.monotonic()+2
 
             with pipeline.lock:
-                if voice.sync_terminal():pipeline.invalidate();vad.reset();pcm_chunks.reset();utterance_echo=False
+                if voice.sync_terminal():pipeline.invalidate();local.invalidate();pcm_chunks.reset()
             message=voice.client.poll_message()
             if message:speech.say(message)
             if not chunk:continue
-            if speech.playing or time.monotonic()<speech.guard_until:utterance_echo=True
+            echo=speech.playing or time.monotonic()<speech.guard_until
             for frame in pcm_chunks.feed(chunk):
-                wav=vad.feed(amplify(frame,gain))
-                if not wav:
-                    if not vad.parts:utterance_echo=False
-                    continue
-                text,confidence=recognize(wav)
-                LOG.info('视觉识别 chars=%d conf=%.2f wake=%s',len(text),confidence,split_vision_wake(text)[0])
-                pipeline.submit(wav,text,confidence,echo=utterance_echo);utterance_echo=False
+                local.offer(amplify(frame,gain),echo=echo)
     finally:
-        pipeline.close();speech.close();speech_http.close();close_capture();selector.close()
+        # Fence local and cloud results before waiting for any process/thread.
+        with pipeline.lock:
+            pipeline.closed=True;pipeline.invalidate();local.invalidate()
+        close_capture();local.close();pipeline.close();speech.close();speech_http.close();selector.close()
 
 
 def main():

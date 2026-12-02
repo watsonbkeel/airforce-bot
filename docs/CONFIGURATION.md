@@ -1,4 +1,8 @@
+> MCP01双重音量修正：按USB单元识别PCM,1总音量，写入时将同单元PCM,0声道归一化。见[音量说明](VISIBOT_VOLUME.md)。
+
 # 配置说明
+
+> 2026-12-02：新增网页与小程序音箱音量控制，支持实际回读和 0–100% 调节，接口与部署见[音量控制](VISIBOT_VOLUME.md)。
 
 配置生成器 `scripts/init_config.py` 是新安装入口。生成结果是私有文件，不是示例公开配置。Pi HTTP中继地址仅接受Tailscale网段（运行时另允许回环），生成器不会接受普通RFC1918局域网HTTP地址。`.env`、`*.env`、数据库、密钥、模型、照片和 `config-local/` 已列入 `.gitignore`。默认数据位置如下：
 
@@ -81,3 +85,8 @@ Env使用一行一个 `KEY=value`；复杂值可加引号。不要依赖shell展
 | `VISIBOT_PROMPT_CACHE` | 已安装的固定提示音缓存 |
 
 `STATE_DIRECTORY` 由模板和systemd保持一致。中位 `vision-home.json`、安全范围/标定、灯光 `vision-light-profile.json`、媒体密钥都在状态目录中；不可由别的设备快照替换。照片和日志可能包含私人内容，发布时排除整个状态目录。
+
+
+## 开机自动准备
+
+已核实的 PT 云台可启用 `VISION_STARTUP_CHECK=pan_tilt_feedback`，重启后自动读取实际角度并校验已保存范围，通过后直接对话。首次安装仍须设置范围；不自动运动或恢复旧任务。配置、`startup_check` 字段及部署步骤见[开机自检](VISIBOT_STARTUP.md)。

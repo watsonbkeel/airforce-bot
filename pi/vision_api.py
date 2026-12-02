@@ -22,6 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .vision_bluetooth import BluetoothAudio, BluetoothInput, BluetoothError
+from .vision_volume import OutputVolume, VolumeInput, VolumeError
 from .vision import Vision
 from .visibot import TaskStore, TaskCoordinator, TaskError, TaskInput, TaskEditInput, TaskHandoffInput, ControlInput, CommandInput, StopInput, LeaseInput, device_owner
 from .vision_runtime import Runtime, CalibrationInput, ReferenceInput, ConfirmInput
@@ -71,6 +72,7 @@ def create_app(vision: Vision | None = None, token: str | None = None) -> FastAP
     database = Path(os.environ.get('VISION_TASK_DB', str(Path(os.environ.get('STATE_DIRECTORY', '/var/lib/airforce-bot-pi')) / 'visibot.sqlite3')))
 
     bluetooth=BluetoothAudio(database.parent)
+    output_volume=OutputVolume(lock=bluetooth.lock)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -87,6 +89,7 @@ def create_app(vision: Vision | None = None, token: str | None = None) -> FastAP
             original_capture=vision.capture
             vision.capture=runtime.manual_capture
             app.state.runtime=runtime
+            runtime.start_startup_check()
             runtime.start_maintenance()
             try:
                 yield
@@ -192,6 +195,17 @@ def create_app(vision: Vision | None = None, token: str | None = None) -> FastAP
         except (ValueError,TypeError,TaskError,TimeoutError,WebSocketDisconnect):
             try:await socket.close(code=4400)
             except RuntimeError:pass
+
+    @app.get('/api/audio/volume',dependencies=[Depends(auth)])
+    def volume_status():
+        return output_volume.read()
+
+    @app.post('/api/audio/volume',dependencies=[Depends(auth)])
+    def volume_set(body:VolumeInput):
+        # Speaker gain is independent of camera ownership and ongoing tasks.
+        # Share the audio route lock so a Bluetooth switch cannot redirect it.
+        try:return output_volume.set(body.model_dump())
+        except VolumeError as exc:raise HTTPException(exc.status,str(exc)) from None
 
     @app.get('/api/bluetooth',dependencies=[Depends(auth)])
     def bluetooth_status():
