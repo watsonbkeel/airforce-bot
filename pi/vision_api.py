@@ -463,8 +463,7 @@ def create_app(vision: Vision | None = None, token: str | None = None) -> FastAP
     @app.get('/api/preview.jpg',dependencies=[Depends(auth)])
     def preview():
         r=runtime()
-        if not r.status()['camera_fresh'] or r.preview is None:raise TaskError('相机画面已断流或未开启',503)
-        return Response(r.preview,media_type='image/jpeg')
+        return Response(r.request_preview(),media_type='image/jpeg')
 
     @app.post('/api/camera',dependencies=[Depends(auth),Depends(operator)])
     def camera(body:LightInput):
@@ -618,6 +617,8 @@ def main():
         load_env(args.env)
     IMAGE_ROOT=Path(os.environ.get('VISION_IMAGE_DIR','/var/lib/airforce-bot-pi/images')).resolve()
     import uvicorn
+    from .visibot_metrics import configure_logging
+    configure_logging()
     host = os.environ.get("VISION_WEB_HOST", "127.0.0.1")
     port = int(os.environ.get("VISION_WEB_PORT", "8765"))
     uvicorn.run(create_app(), host=host, port=port, access_log=False)

@@ -191,6 +191,17 @@ class TaskStore:
         self.path.chmod(0o600)
 
     @contextmanager
+    def read(self):
+        # A snapshot may share a RESERVED writer lock; it can never mutate state.
+        con=sqlite3.connect(self.path.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)
+        con.row_factory=sqlite3.Row
+        try:
+            con.execute('PRAGMA query_only=ON');con.execute('BEGIN')
+            yield con
+        finally:
+            con.rollback();con.close()
+
+    @contextmanager
     def connect(self):
         con = sqlite3.connect(self.path, timeout=5)
         con.row_factory = sqlite3.Row
@@ -347,11 +358,11 @@ class TaskCoordinator:
                 self.store.event(con, row[0], 'interrupted', {'reason': 'service_restarted'})
 
     def current(self, task_id):
-        with self.lock, self.store.connect() as con:
+        with self.lock, self.store.read() as con:
             return self.store.view(con, task_id)
 
     def history(self):
-        with self.lock, self.store.connect() as con:
+        with self.lock, self.store.read() as con:
             # Bound the page; detail is requested separately.
             return {'device_id': self.store.device_id, 'tasks': [
                 {'task_id': r['id'], 'state': r['state'], 'generation':r['generation'],

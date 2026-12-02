@@ -234,6 +234,7 @@ class VisionClient:
     def __init__(self, transport=None, speech_http=None):
         from .visibot_http import SpeechHTTP
         self.speech_http=speech_http if speech_http is not None else SpeechHTTP(transport)
+        self.control_http=SpeechHTTP(transport);self.stop_http=SpeechHTTP(transport)
         self._owns_speech_http=speech_http is None
         self.url = os.environ.get('VISION_OWNER_URL', 'http://127.0.0.1:8765').rstrip('/')
         self.token = os.environ.get('VISION_WEB_TOKEN', '')
@@ -251,6 +252,8 @@ class VisionClient:
         self._lease_lock=RLock();self._lease_generation=0
 
     def close(self):
+        self._watch_cancel.set()
+        self.control_http.close();self.stop_http.close()
         if self._owns_speech_http:self.speech_http.close()
 
     @contextmanager
@@ -276,9 +279,12 @@ class VisionClient:
             remaining=deadline-time.monotonic()
             if remaining<=0:raise TimeoutError('监控重连时限已到')
             timeout=min(timeout,remaining)
-        with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(timeout,3)), trust_env=False, follow_redirects=False,
-                          transport=self.transport) as client:
-            response = client.request(method, self.url + path, json=body, headers=headers)
+        stopping=(method.upper()=='POST' and (path=='/api/stop' or
+                  (path.endswith('/control') and isinstance(body,dict) and body.get('action')=='stop')))
+        pool=self.stop_http if stopping else self.control_http
+        with pool.connection() as client:
+            response = client.request(method, self.url + path, json=body, headers=headers,
+                                      timeout=httpx.Timeout(timeout,connect=min(timeout,3),pool=min(timeout,1)))
             if response.status_code==409:
                 raise VisionControlError(PROMPTS['control_busy'])
             if response.status_code >= 300:
@@ -612,6 +618,7 @@ class VisionClient:
             except (httpx.HTTPError,RuntimeError,ValueError):
                 raise VisionControlError(PROMPTS['camera_open_failed']) from None
         deadline=time.monotonic()+getattr(self,'camera_wait_seconds',6.)
+        delay=.1
         while True:
             self.check_current()
             if require_motion and status.get('execution_ready') is not True:
@@ -621,7 +628,8 @@ class VisionClient:
                 return status
             if time.monotonic()>=deadline:
                 raise VisionControlError(PROMPTS['frame_unavailable'])
-            time.sleep(min(.1,max(0,deadline-time.monotonic())))
+            time.sleep(min(delay,max(0,deadline-time.monotonic())))
+            delay=min(.8,delay*2)
             self.check_current()
             self.acquire_control()
             status=self.request('GET','/api/status')

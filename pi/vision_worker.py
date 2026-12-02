@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 from pi.vision_cloud import CloudPerception, ObservationChanged
 from pi.vision_geometry import centered
+from pi.visibot_metrics import Metrics
 
 
 class Worker:
@@ -30,6 +31,8 @@ class Worker:
         self.camera_lock=None
         self.frame_condition=Condition();self.capture_lock=Lock();self.capture_stop=Event()
         self.producer=None;self.latest_frame=None;self.capture_error=None;self.delivered=-1
+        self.metrics=Metrics('camera')
+        self.encoded_frame=None
 
     def start(self):
         if self.camera is not None:
@@ -63,6 +66,21 @@ class Worker:
         if self.camera_lock:
             self.camera_lock.close();self.camera_lock=None
         self.previous=None;self.history.clear();self.anchor=None
+        self.encoded_frame=None
+
+    def preview_jpeg(self,frame):
+        """Cache only the exact sampled sequence; task requests are consumers too."""
+        if frame.get('jpeg'):
+            self.metrics.add('reused');return frame['jpeg']
+        if self.encoded_frame and self.encoded_frame[0]==frame['sequence']:
+            self.metrics.add('reused');return self.encoded_frame[1]
+        start=time.monotonic()
+        ok,jpeg=cv2.imencode('.jpg',cv2.resize(frame['image'],(640,360)),[cv2.IMWRITE_JPEG_QUALITY,70])
+        self.metrics.add('encoded');self.metrics.observe('encode_ms',(time.monotonic()-start)*1000)
+        if not ok:raise ValueError('观察画面编码失败')
+        value=base64.b64encode(jpeg).decode('ascii')
+        self.encoded_frame=(frame['sequence'],value)
+        return value
 
     def decode(self, data):
         raw=base64.b64decode(data,validate=True)
@@ -126,6 +144,9 @@ class Worker:
         if action not in ('frame','capture','preview') or self.camera is None:
             raise ValueError('相机未开启，请在现场明确开启预览')
         frame=self.latest(consume=action=='frame') if self.producer and action!='capture' else self.acquire(action)
+        if action=='frame' or (action=='preview' and body.get('include_jpeg',True)):
+            frame['jpeg']=self.preview_jpeg(frame)
+        elif action=='preview':frame.pop('jpeg',None)
         image=frame.pop('image')
         if action=='preview':return frame
         if body.get('goal'):raise ValueError('目标识别必须经过线上视觉网关')
@@ -144,10 +165,7 @@ class Worker:
                 os.fsync(f.fileno())
             result['name']=path.name
         else:
-            preview=cv2.resize(image,(640,360))
-            ok,encoded=cv2.imencode('.jpg',preview,[cv2.IMWRITE_JPEG_QUALITY,70])
-            if not ok: raise ValueError('观察画面编码失败')
-            result['jpeg']=base64.b64encode(encoded).decode('ascii')
+            self.metrics.add('frame_requests')
         return result
 
     def evidence(self,image,rows):
@@ -304,6 +322,7 @@ class Worker:
             stable.append(f);previous=f
         seconds=stable[0]['monotonic']-stable[-1]['monotonic'] if len(stable)>1 else 0.
         if time.monotonic()-frame['monotonic']>.5:raise ObservationChanged('目标区域校验后的传感器帧已过期，未使用旧框运动')
+        frame['jpeg']=self.preview_jpeg({**frame,'image':current})
         return {**frame,**self.evidence(current,live_rows),'scene_motion':frame['motion'],
             'motion':0. if rows and len(stable)>=2 else frame['motion'],
             'live_validation':'target_region' if rows else 'unchanged_scene',
@@ -337,9 +356,8 @@ class Worker:
         gray=cv2.resize(cv2.cvtColor(image,cv2.COLOR_BGR2GRAY),(160,90))
         motion=1. if self.previous is None else float(cv2.absdiff(gray,self.previous).mean()/255)
         self.previous=gray
-        ok,jpeg=cv2.imencode('.jpg',cv2.resize(image,(640,360)),[cv2.IMWRITE_JPEG_QUALITY,70])
-        if not ok:raise ValueError('观察画面编码失败')
-        return {'image':image,'sequence':sequence,'monotonic':t,'captured_at':time.time()-(time.monotonic()-t),'sensor_timestamp':timestamp,'motion':motion,'brightness':float(gray.mean()),'sharpness':float(cv2.Laplacian(gray,cv2.CV_64F).var()),'jpeg':base64.b64encode(jpeg).decode('ascii')}
+        self.metrics.add('frames')
+        return {'image':image,'sequence':sequence,'monotonic':t,'captured_at':time.time()-(time.monotonic()-t),'sensor_timestamp':timestamp,'motion':motion,'brightness':float(gray.mean()),'sharpness':float(cv2.Laplacian(gray,cv2.CV_64F).var())}
 
     def produce(self):
         while not self.capture_stop.is_set():
@@ -375,6 +393,8 @@ def main():
                 with contextlib.redirect_stdout(sys.stderr):
                     result=worker.call(json.loads(line))
                 response={'ok':True,'result':result}
+                metrics=worker.metrics.due_snapshot()
+                if metrics is not None:response['metrics']=metrics
             except Exception as exc:
                 response={'ok':False,'error':str(exc) if isinstance(exc,ValueError) else '相机或线上识别失败，请检查设备依赖、网关及相机占用'}
                 if isinstance(exc,ObservationChanged):response['error_code']='observation_changed'

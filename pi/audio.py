@@ -66,8 +66,7 @@ def amplify(pcm:bytes,gain:float) -> bytes:
     return array.array('h',(max(-32768,min(32767,int(v*gain))) for v in a)).tobytes()
 
 class VoiceActivity:
-    # 每块 0.1s：6 块静音=0.6s 判定"说完了"（原 10 块=1.0s，延迟诊断后收紧）。
-    # 孩子句尾停顿通常 <0.5s；若实测误截断，调到 7-8。
+    # 每块0.1秒；通用默认6块，视觉调用显式用10块以容纳句中停顿。
     def __init__(self,threshold=450,silence_chunks=6,max_chunks=180,log=None):
         self.threshold=threshold;self.silence_chunks=silence_chunks;self.max_chunks=max_chunks
         self.log=log or (lambda *a,**k:None)
@@ -89,7 +88,7 @@ class VoiceActivity:
         # 每 0.3s（3 块）打一次静音计数，避免刷屏
         if self.silence>0 and self.silence%3==0:
             dur=time.monotonic()-self.speech_start if self.speech_start else 0
-            self.log('VAD: 累计静音 %d/6 块，已录 %.1fs', self.silence, dur)
+            self.log('VAD: 累计静音 %d/%d 块，已录 %.1fs', self.silence, self.silence_chunks, dur)
         if self.silence>=self.silence_chunks or len(self.parts)>=self.max_chunks:
             dur=time.monotonic()-self.speech_start if self.speech_start else 0
             self.log('VAD: 判定说完 总时长=%.1fs 静音块=%d/%d', dur, self.silence, self.silence_chunks)

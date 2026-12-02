@@ -14,6 +14,7 @@ import stat
 import struct
 import time
 import hmac
+from contextlib import asynccontextmanager, AsyncExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -152,6 +153,28 @@ def load_devices():
 
 def register_vision(app, parent, problem, transport=None, authenticate=None,credential_valid=None):
     devices = load_devices()
+    prior_lifespan=app.router.lifespan_context
+    def new_relay_client():
+        options={'transport':transport} if transport is not None else {}
+        return httpx.AsyncClient(timeout=httpx.Timeout(65,connect=5,pool=1),trust_env=False,
+            follow_redirects=False,**options,
+            limits=httpx.Limits(max_connections=8,max_keepalive_connections=8,keepalive_expiry=120))
+    @asynccontextmanager
+    async def pooled_lifespan(application):
+        async with AsyncExitStack() as stack:
+            pools={key:await stack.enter_async_context(new_relay_client()) for key in ('control','media','stop')}
+            application.state.vision_relay_pools=pools
+            try:
+                async with prior_lifespan(application) as state:yield state
+            finally:application.state.vision_relay_pools=None
+    app.router.lifespan_context=pooled_lifespan
+    @asynccontextmanager
+    async def relay_connection(kind):
+        pools=getattr(app.state,'vision_relay_pools',None)
+        if pools is not None:yield pools[kind]
+        else:
+            # Tests/scripts without an application lifespan own a temporary pool.
+            async with new_relay_client() as client:yield client
     from contextvars import ContextVar
     operator_client=ContextVar("vision_operator_client",default=None)
     media_auth=ContextVar("vision_media_auth",default=None)
@@ -214,9 +237,11 @@ def register_vision(app, parent, problem, transport=None, authenticate=None,cred
         headers = {'Authorization': 'Bearer ' + os.environ[entry['token_env']], 'X-Vision-Device': device_id}
         if operator_client.get():headers['X-Vision-Client']=operator_client.get()
         limit = 5_000_000 if photo else 1_000_000
+        stopping=(method.upper()=='POST' and (path=='/api/stop' or
+                  (path.endswith('/control') and isinstance(body,dict) and body.get('action')=='stop')))
+        kind='stop' if stopping else 'media' if photo else 'control'
         try:
-            async with asyncio.timeout(RELAY_DEADLINE_SECONDS), httpx.AsyncClient(timeout=httpx.Timeout(65, connect=5), trust_env=False,
-                                         follow_redirects=False, transport=transport) as client:
+            async with asyncio.timeout(RELAY_DEADLINE_SECONDS), relay_connection(kind) as client:
                 async with client.stream(method, entry['base_url'] + path, headers=headers, json=body) as response:
                     if not 200 <= response.status_code < 300:
                         status = response.status_code if response.status_code in (404, 409, 413, 415, 422) else 503

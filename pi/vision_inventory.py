@@ -113,7 +113,7 @@ class MediaInventory:
         return result
 
     def cleanup_status(self):
-        with self.owner.store.connect() as con:
+        with self.owner.store.read() as con:
             row=con.execute('SELECT COUNT(*),SUM(CASE WHEN cleanup_error IS NOT NULL THEN 1 ELSE 0 END) FROM media WHERE deleted=1 AND purged=0').fetchone()
             return {'pending':row[0],'failed_retries':row[1] or 0,'interval_seconds':60}
 

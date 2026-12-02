@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from .visibot_http import SpeechHTTP
 from .visibot_capture import LiveLocalDecoder
+from .visibot_metrics import Metrics
 from .audio import VoiceActivity,find_usb_mic,split_vision_wake,amplify
 from .vision_bluetooth import capture_device, playback_device, audio_environment, capture_command, playback_command, read_route, audio_path
 from .vision import parse_vision_command
@@ -350,6 +351,7 @@ class CommandPipeline:
         self.stop_workers=ThreadPoolExecutor(max_workers=1,thread_name_prefix='visibot-stop')
         self.stop_future=None;self.closed=False;self.pending_epoch=None;self.wake_probe=None
         self.noise_attempts=0;self.noise_deadline=min(self.voice.until,time.monotonic()+8)
+        self.metrics=Metrics('voice_admission')
 
     def invalidate(self,reset_session=True):
         with self.lock:
@@ -427,6 +429,8 @@ class CommandPipeline:
     def submit(self,wav,local_text,local_confidence,echo=False):
         # Local admission, epoch changes, clear/ACK and session opening are one
         # short transition; workers never hold this lock during cloud/owner IO.
+        self.metrics.add('segments')
+        if local_text.strip():self.metrics.add('nonempty_segments')
         with self.lock:return self._submit(wav,local_text,local_confidence,echo)
 
     def _submit(self,wav,local_text,local_confidence,echo=False):
@@ -438,6 +442,7 @@ class CommandPipeline:
         compact=rest.replace(' ','')
         # Stop never waits for ASR, the busy command lock or playback completion.
         if confident and compact in STOP_WORDS and (wake or active or watched):
+            self.metrics.add('local_stop')
             self.invalidate(reset_session=False)
             with self.lock:stop_epoch=self.epoch
             def current_stop():
@@ -454,16 +459,20 @@ class CommandPipeline:
         if not wake and (compact in SPOKEN_PROMPTS or
                 (isinstance(self.speech,Speech) and self.speech.is_recent_prompt(local_text))):
             LOG.info('视觉语音片段忽略 reason=known_prompt')
+            self.metrics.add('drop_known_prompt')
             return False
         if wake and not confident:
             # This does not lower the .6 local authorization threshold. Only
             # the shared strict wake prefix at .4-.6 may request cloud proof.
             if (local_confidence is None or not .4<=local_confidence<.6 or echo or self.speech.playing
-                    or time.monotonic()<self.speech.guard_until):return False
+                    or time.monotonic()<self.speech.guard_until):
+                self.metrics.add('drop_weak_wake');return False
+            self.metrics.add('wake_probe_attempt')
             return self._confirm_wake(wav)
         if not (wake and confident):
             if self.speech.playing or time.monotonic()<self.speech.guard_until:
                 LOG.info('视觉语音片段忽略 reason=active_playback_guard')
+                self.metrics.add('drop_active_playback_guard')
                 return False
             if echo:
                 # ACK audio may start the same VAD segment as a following user
@@ -473,6 +482,7 @@ class CommandPipeline:
                 manual=parse_vision_command(rest) if confident else None
                 if not ((intent and not intent.get('clarification')) or manual):
                     LOG.info('视觉语音片段忽略 reason=unproven_echo')
+                    self.metrics.add('drop_unproven_echo')
                     return False
                 LOG.info('视觉语音重叠片段交云端复核 reason=completed_local_command')
         ack_epoch=None
@@ -481,19 +491,23 @@ class CommandPipeline:
             with self.lock:self.noise_deadline=time.monotonic()+8
             if not rest:
                 self.speech.say(ACK);ack_epoch=self.speech.epoch
-        elif not active:return False
+        elif not active:
+            self.metrics.add('drop_unauthorized');return False
         with self.lock:
             if (not wake and self.pending_epoch==self.epoch and (len(compact)<=1 or not confident)):
                 # Keep the full first utterance in flight. Vosk need not decode
                 # every command: when no request is pending even empty local
                 # text is still passed to cloud ASR, never used as a fallback.
                 LOG.info('视觉语音片段忽略 reason=pending_noise epoch=%d',self.epoch)
+                self.metrics.add('drop_pending_noise')
                 return False
         if not self.slots.acquire(blocking=False):
             LOG.info('视觉指令等待 reason=asr_capacity epoch=%d',self.epoch)
+            self.metrics.add('drop_asr_capacity')
             self.speech.say(PROMPTS['busy']);return False
         with self.lock:self.epoch+=1;epoch=self.epoch;self.pending_epoch=epoch
         LOG.info('视觉语音提交 epoch=%d local_chars=%d wake=%s bytes=%d',epoch,len(rest),wake,len(wav))
+        self.metrics.add('submitted')
         if isinstance(getattr(self.voice,'client',None),VisionClient):self.voice.client.voice_epoch=epoch
         noise_candidate=not rest or not confident
         def recognize():
@@ -605,6 +619,7 @@ def voice_loop(closed):
     LOG.info('视觉语音已就绪；仅响应防空营长，等待视觉任务指令')
     try:
         while not closed.is_set():
+            pipeline.metrics.report();local.metrics.report()
             revision=(audio_path().stat().st_mtime_ns if audio_path().is_file() else 0)
             if revision!=capture_revision:
                 close_capture();capture_revision=revision
@@ -642,7 +657,7 @@ def voice_loop(closed):
         # Fence local and cloud results before waiting for any process/thread.
         with pipeline.lock:
             pipeline.closed=True;pipeline.invalidate();local.invalidate()
-        close_capture();local.close();pipeline.close();speech.close();speech_http.close();selector.close()
+        close_capture();local.close();pipeline.close();speech.close();voice.client.close();speech_http.close();selector.close()
 
 
 def main():

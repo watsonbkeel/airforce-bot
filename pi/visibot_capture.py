@@ -8,6 +8,7 @@ import threading
 import time
 
 from .audio import VoiceActivity, split_vision_wake
+from .visibot_metrics import Metrics
 
 LOG=logging.getLogger('visibot-voice')
 
@@ -23,6 +24,7 @@ class LiveLocalDecoder:
         self.recognizer=recognizer;self.pipeline=pipeline
         self.threshold=threshold;self.silence_chunks=silence_chunks
         self.max_frames=max_frames;self.max_lag=max_lag
+        self.metrics=Metrics('local_decoder')
         self._condition=threading.Condition();self._frames=deque()
         self._generation=0;self._recover=False;self._closed=False;self._busy=False
         self.thread=threading.Thread(target=self._run,name='visibot-local-asr',daemon=True)
@@ -33,6 +35,7 @@ class LiveLocalDecoder:
         with self._condition:return not self._frames and not self._busy
 
     def _gap(self,reason):
+        self.metrics.add('gap_'+reason);self.metrics.add('discarded_queued_frames',len(self._frames))
         self._generation+=1;self._recover=True;self._frames.clear()
         if reason!='source':LOG.warning('视觉收音跳过积压 reason=%s',reason)
 
@@ -47,6 +50,7 @@ class LiveLocalDecoder:
             if now-captured_at>self.max_lag:self._gap('stale');return
             if len(self._frames)>=self.max_frames:self._gap('overflow')
             self._frames.append((self._generation,frame,echo,captured_at))
+            self.metrics.add('received_frames')
             self._condition.notify()
 
     def close(self):
@@ -91,6 +95,10 @@ class LiveLocalDecoder:
                 start=time.monotonic();text,confidence=self.recognizer.finish()
                 decode_seconds+=time.monotonic()-start
                 lag=time.monotonic()-captured_at
+                self.metrics.add('completed_segments')
+                self.metrics.observe('decode_ms',decode_seconds*1000)
+                self.metrics.observe('decode_ratio',decode_seconds/max(.1,(len(wav)-44)/32000))
+                self.metrics.observe('end_lag_ms',lag*1000)
                 # Match the main loop's lock order. Source/terminal changes
                 # fence even a FinalResult already in flight.
                 with self.pipeline.lock:

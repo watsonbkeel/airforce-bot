@@ -5,6 +5,7 @@ No camera, UART or provider call is made by construction, status or recovery.
 from __future__ import annotations
 import base64
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -119,6 +120,7 @@ class CameraWorker:
         self.python=python or os.environ.get('VISION_PYTHON','/usr/bin/python3')
         self.process=None
         self.lock=RLock()
+        self.metrics_reported=0.
 
     def call(self,body):
         with self.lock:
@@ -138,6 +140,9 @@ class CameraWorker:
                     if len(chunks)>8_000_000: raise ValueError('视觉响应超过限制')
                     if chunks.endswith(b'\n'):
                         result=json.loads(chunks)
+                        if 'metrics' in result and time.monotonic()-self.metrics_reported>=60:
+                            self.metrics_reported=time.monotonic()
+                            logging.getLogger('visibot-metrics').info('metrics %s',encode(result['metrics']))
                         if not result['ok']:
                             if result.get('error_code')=='observation_changed':raise ObservationChanged(result['error'])
                             raise TaskError(result['error'],422)
@@ -178,6 +183,7 @@ class Runtime:
         from .vision_live import OperatorLease
         self.operator=OperatorLease()
         self.live_clients=set()
+        self.camera_generation=0;self.http_preview_until=0.;self.preview_ready=Event()
         self.lease_until=0.;self.started=0.
         self.axis_direction={}
         self.model_requests=0;self.stats_round=None
@@ -472,6 +478,7 @@ class Runtime:
         with self.lock,self.owner.manual_access(allow_queued_preparation=True):
             check=request_guard or self.owner.check_request
             check()
+            self.camera_generation+=1
             if active:
                 self.capabilities=self.camera.call({'action':'capabilities'})
                 check()
@@ -488,7 +495,24 @@ class Runtime:
                 self.camera_active=False
                 self.camera.call({'action':'stop'})
                 self.preview=None;self.preview_frame=None;self.observation=None
+                self.preview_ready.set()
         return self.status()
+
+    def request_preview(self):
+        # Three nominal 1Hz polls tolerate jitter without repeatedly switching.
+        with self.lock:
+            self.http_preview_until=time.monotonic()+3.
+            frame=self.preview_frame or {}
+            if self.camera_active and self.preview is not None and 0<=time.monotonic()-frame.get('monotonic',0)<1:
+                return self.preview
+            if not self.camera_active:raise TaskError('相机画面已断流或未开启',503)
+            self.preview_ready.clear()
+        self.preview_ready.wait(.8)
+        with self.lock:
+            frame=self.preview_frame or {}
+            if self.camera_active and self.preview is not None and 0<=time.monotonic()-frame.get('monotonic',0)<1:
+                return self.preview
+        raise TaskError('相机画面已断流或未开启',503)
 
     def manual_capture(self):
         if not self.camera_active:
@@ -512,13 +536,21 @@ class Runtime:
         while not self.closed.wait(1/15):
             with self.lock:
                 if not self.camera_active: return
-                try:
-                    frame=self.camera.call({'action':'preview'})
-                    jpeg=base64.b64decode(frame.pop('jpeg'))
-                    if time.monotonic()-frame['monotonic']>.5:raise TaskError('相机预览过期')
+                generation=self.camera_generation
+                include_jpeg=bool(self.live_clients) or time.monotonic()<self.http_preview_until
+            try:
+                frame=self.camera.call({'action':'preview','include_jpeg':include_jpeg})
+                jpeg=base64.b64decode(frame.pop('jpeg')) if frame.get('jpeg') else None
+                if time.monotonic()-frame['monotonic']>.5:raise TaskError('相机预览过期')
+                with self.lock:
+                    if self.closed.is_set() or not self.camera_active or generation!=self.camera_generation:continue
+                    if self.preview_frame and frame['sequence']<self.preview_frame.get('sequence',-1):continue
                     self.preview_frame=frame;self.preview=jpeg
+                    if jpeg:self.preview_ready.set()
                     if not self.thread or not self.thread.is_alive():self.observation=frame
-                except Exception as exc:
+            except Exception as exc:
+                with self.lock:
+                    if self.closed.is_set() or not self.camera_active or generation!=self.camera_generation:continue
                     self.error=str(exc);self.camera_active=False;return
 
     def observe(self,goal=None,reference=None):
