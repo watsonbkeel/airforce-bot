@@ -230,7 +230,19 @@ class Runtime:
                 except (RuntimeError,ValueError,OSError):raise StartupError('no_home') from None
                 if (not home or not c['x_min']<=home['x']<=c['x_max']
                         or not c['y_min']<=home['y']<=c['y_max']):raise StartupError('no_home')
-                measured=position(read_position(self.calibration.path.parent))
+                # UART/firmware may not yet answer the first cold-boot probe.
+                # Retry only fresh read-only feedback, never an actuator action.
+                for attempt in range(3):
+                    with self.owner.lock:
+                        if self.closed.is_set() or self.owner.manual_epoch!=epoch:raise StartupError('cancelled')
+                    try:
+                        measured=position(read_position(self.calibration.path.parent))
+                        break
+                    except StartupError as exc:
+                        if exc.code not in ('unavailable','unstable') or attempt==2:raise
+                        logging.getLogger('uvicorn.error').warning(
+                            'startup_feedback attempt=%d outcome=retry code=%s',attempt+1,exc.code)
+                        self.closed.wait(.5*(2**attempt))
                 if (not c['x_min']<=measured['pan']<=c['x_max']
                         or not c['y_min']<=measured['tilt']<=c['y_max']):raise StartupError('outside_range')
                 with self.owner.lock:
@@ -240,9 +252,11 @@ class Runtime:
                     self.calibration.confirmed_this_process=True
                     self.startup_check={'state':'ready','code':'ready','message':MESSAGES['ready'],
                                         'position_source':'servo_feedback','position':measured}
+                    logging.getLogger('uvicorn.error').info('startup_feedback attempt=%d outcome=ready',attempt+1)
             except Exception as exc:
                 code=exc.code if isinstance(exc,StartupError) else 'unavailable'
                 self.startup_check={'state':'failed','code':code,'message':MESSAGES[code]}
+                logging.getLogger('uvicorn.error').warning('startup_feedback outcome=failed code=%s',code)
             finally:
                 if claimed:
                     with self.owner.lock:self.owner.manual_inflight=False
