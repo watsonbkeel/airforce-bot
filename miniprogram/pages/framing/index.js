@@ -2,12 +2,77 @@ const protocol=require('../../utils/protocol')
 const consent=(message,title='开始取景')=>new Promise(resolve=>wx.showModal({title,content:message,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
 Page({
  data:{connected:false,status:{},task:null,viewer:false,error:'',notice:'',stage:'待命',boxes:[],results:[],candidates:[],working:false,errorPercent:'待测量',personAll:true,quantityOptions:['一个','全部','指定数量'],personQuantity:1,personCount:'2',objectQuantity:1,objectCount:'2',referenceQuantity:1,referenceCount:'2',personKinds:['人脸：对准脸部','人体：对准整个人','其他物品：按描述查找'],personKindIndex:2,personGoal:'',objectGoal:'',referenceAll:true,subjectConfirmed:false,selectedTarget:'',referenceOpen:false,referenceModes:['物品外观（线上大模型）'],referenceMode:0,referenceHeight:400,handles:[]},
- onShow(){this.visible=true;this.setData({working:false});if(!getApp().globalData.config.token){wx.navigateTo({url:'/pages/bind/index'});return}this.unsubscribe=getApp().subscribe(data=>{if(!this.visible)return;const o=data.status.observation||{},patch={...data,errorPercent:o.target_id&&Number.isFinite(o.error_x)&&Number.isFinite(o.error_y)?(100*Math.max(Math.abs(o.error_x),Math.abs(o.error_y))).toFixed(1):'待测量'};this.setData(patch);if(data.task){const roundStart=Math.max(0,...(data.task.events||[]).filter(e=>['restarted','edited'].includes(e.kind)).map(e=>e.sequence));const missed=(data.task.events||[]).find(e=>e.sequence>roundStart&&['search_failed','finished'].includes(e.kind)&&e.data?.failure_type==='not_found');const key=data.task.task_id+':'+roundStart;if(missed&&['running','failed'].includes(data.task.state)&&this.missedKey!==key){this.missedKey=key;wx.showModal({title:'未找到目标',content:'无法找到设定对象，任务结束',showCancel:false})}}if(data.task&&this.resultKey!==data.task.task_id+':'+data.task.state+':'+data.task.generation+':'+data.task.revision){this.resultKey=data.task.task_id+':'+data.task.state+':'+data.task.generation+':'+data.task.revision;this.loadResults()}});getApp().connect();this.initCanvas()},
+ onShow(){this.visible=true;this.setData({working:false});if(!getApp().globalData.config.token){wx.navigateTo({url:'/pages/bind/index'});return}this.unsubscribe=getApp().subscribe(data=>{if(!this.visible)return;const o=data.status.observation||{},patch={...data,previewInput:this.inputCount||0,previewDrawn:this.drawCount||0,errorPercent:o.target_id&&Number.isFinite(o.error_x)&&Number.isFinite(o.error_y)?(100*Math.max(Math.abs(o.error_x),Math.abs(o.error_y))).toFixed(1):'待测量'};this.setData(patch);if(data.task){const roundStart=Math.max(0,...(data.task.events||[]).filter(e=>['restarted','edited'].includes(e.kind)).map(e=>e.sequence));const missed=(data.task.events||[]).find(e=>e.sequence>roundStart&&['search_failed','finished'].includes(e.kind)&&e.data?.failure_type==='not_found');const key=data.task.task_id+':'+roundStart;if(missed&&['running','failed'].includes(data.task.state)&&this.missedKey!==key){this.missedKey=key;wx.showModal({title:'未找到目标',content:'无法找到设定对象，任务结束',showCancel:false})}}if(data.task&&this.resultKey!==data.task.task_id+':'+data.task.state+':'+data.task.generation+':'+data.task.revision){this.resultKey=data.task.task_id+':'+data.task.state+':'+data.task.generation+':'+data.task.revision;this.loadResults()}});getApp().connect();this.initCanvas()},
  onHide(){this.visible=false;this.referenceEpoch=(this.referenceEpoch||0)+1;if(this.unsubscribe)this.unsubscribe();this.stopCanvas()},onUnload(){this.onHide()},
- initCanvas(){wx.createSelectorQuery().in(this).select('#preview').fields({node:true,size:true}).exec(result=>{if(!this.visible||!result[0])return;this.canvas=result[0].node;const ratio=(wx.getWindowInfo?wx.getWindowInfo():wx.getSystemInfoSync()).pixelRatio||1;this.canvas.width=Math.round(result[0].width*ratio);this.canvas.height=Math.round(result[0].height*ratio);this.context=this.canvas.getContext('2d');getApp().frameListener=()=>this.scheduleFrame();this.scheduleFrame()})},
+ onReady(){
+  this.viewReady=true;
+  if(this.visible&&getApp().globalData.config.token)this.initCanvas();
+ },
+ initCanvas(){
+  if(!this.viewReady||!this.visible)return;
+  const visit=this.referenceEpoch||0;
+  wx.createSelectorQuery().in(this).select('#preview').fields({node:true,size:true}).exec(result=>{
+   if(!this.visible||visit!==(this.referenceEpoch||0))return;
+   const box=result&&result[0];
+   if(!box?.node||!(box.width>0&&box.height>0)){
+    this.setData({previewHint:'取景画布未就绪，请切换到设备页后再返回'});
+    return;
+   }
+   const ratio=(wx.getWindowInfo?wx.getWindowInfo():wx.getSystemInfoSync()).pixelRatio||1;
+   this.canvas=box.node;
+   this.canvas.width=Math.round(box.width*ratio);
+   this.canvas.height=Math.round(box.height*ratio);
+   this.context=this.canvas.getContext('2d');
+   this.setData({previewHint:''});
+   getApp().frameListener=()=>this.scheduleFrame();
+   this.scheduleFrame();
+  });
+ },
  scheduleFrame(){if(!this.canvas||this.frameScheduled||this.frameBusy||!this.visible)return;this.frameScheduled=true;this.animation=this.canvas.requestAnimationFrame(()=>{this.frameScheduled=false;this.drawFrame()})},
- drawFrame(){const app=getApp(),jpeg=app.pendingFrame;if(!jpeg||!this.canvas||!this.visible)return;const frameSequence=app.pendingFrameSequence,frameSocket=app.pendingFrameSocket;app.pendingFrame=null;this.frameBusy=true;const canvas=this.canvas,image=canvas.createImage();let bufferUrl=null,path=null;let released=false;const done=()=>{if(released)return;released=true;this.releaseFrame=null;if(bufferUrl)wx.revokeBufferURL(bufferUrl);this.frameBusy=false;app.ackPreview?.(frameSequence,frameSocket);if(app.pendingFrame&&this.visible)this.scheduleFrame()};image.onload=()=>{if(this.visible&&this.canvas===canvas){const cw=canvas.width||640,ch=canvas.height||360,iw=image.width||640,ih=image.height||360,scale=Math.min(cw/iw,ch/ih);if(this.context.clearRect)this.context.clearRect(0,0,cw,ch);this.context.drawImage(image,(cw-iw*scale)/2,(ch-ih*scale)/2,iw*scale,ih*scale)}done()};image.onerror=done;this.releaseFrame=done;
-  if(typeof wx.createBufferURL==='function'){bufferUrl=wx.createBufferURL(jpeg);image.src=bufferUrl}else{path=wx.env.USER_DATA_PATH+'/visibot-live-'+((this.frameIndex=(this.frameIndex||0)+1)%2)+'.jpg';wx.getFileSystemManager().writeFile({filePath:path,data:jpeg,success:()=>{image.src=path},fail:done})}},
+ drawFrame(){
+  const app=getApp(), jpeg=app.pendingFrame, canvas=this.canvas;
+  if(!jpeg||!canvas||!this.visible)return;
+  const sequence=app.pendingFrameSequence, socket=app.pendingFrameSocket;
+  app.pendingFrame=null;
+  this.frameBusy=true;
+  this.inputCount=(this.inputCount||0)+1;
+  let released=false, bufferUrl=null;
+  const done=(hint='',painted=false)=>{
+   if(released)return;
+   released=true;
+   this.releaseFrame=null;
+   this.frameBusy=false;
+   try{if(bufferUrl)wx.revokeBufferURL?.(bufferUrl)}catch(e){}
+   if(painted)this.drawCount=(this.drawCount||0)+1;
+   if(this.visible&&hint!==(this.data.previewHint||''))this.setData({previewHint:hint});
+   app.ackPreview?.(sequence,socket);
+   if(app.pendingFrame&&this.visible)this.scheduleFrame();
+  };
+  this.releaseFrame=()=>done();
+  try{
+   const image=canvas.createImage();
+   image.onerror=()=>done('图片解码失败');
+   image.onload=()=>{
+    if(released||!this.visible||this.canvas!==canvas)return done();
+    try{
+     const cw=canvas.width||640,ch=canvas.height||360,iw=image.width||640,ih=image.height||360;
+     const scale=Math.min(cw/iw,ch/ih);
+     this.context.drawImage(image,(cw-iw*scale)/2,(ch-ih*scale)/2,iw*scale,ih*scale);
+    }catch(e){return done('画布绘制失败')}
+    done('',true);
+   };
+   if(typeof wx.createBufferURL==='function'){
+    bufferUrl=wx.createBufferURL(jpeg);
+    image.src=bufferUrl;
+   }else{
+    const path=wx.env.USER_DATA_PATH+'/visibot-live-'+((this.frameIndex=(this.frameIndex||0)+1)%2)+'.jpg';
+    wx.getFileSystemManager().writeFile({filePath:path,data:jpeg,success:()=>{
+     if(released)return;
+     try{image.src=path}catch(e){done('图片加载失败')}
+    },fail:()=>done('预览临时文件写入失败')});
+   }
+  }catch(e){done('图片加载失败')}
+ },
  stopCanvas(){const app=getApp();app.frameListener=null;if(this.canvas&&this.animation)this.canvas.cancelAnimationFrame(this.animation);if(this.releaseFrame)this.releaseFrame();this.canvas=null;this.context=null;this.frameScheduled=false;for(const i of [0,1])wx.getFileSystemManager().unlink({filePath:wx.env.USER_DATA_PATH+'/visibot-live-'+i+'.jpg',fail(){}})},
  copyFeedback(){getApp().copyFeedback()},viewResult(e){this.photos(e.currentTarget.dataset.id)},
  device(){wx.switchTab({url:'/pages/device/index'})},photos(photoId){if(this.data.task)getApp().globalData.photoFilter={source:'task',task_id:this.data.task.task_id,generation:this.data.task.round_generation||null,photo_id:typeof photoId==='string'?photoId:null};wx.switchTab({url:'/pages/photos/index'})},stop(){return getApp().stop()},

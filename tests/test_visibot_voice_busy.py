@@ -10,8 +10,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from pi.visibot_prompts import PROMPTS
-from pi.visibot_voice import CommandPipeline, VisualVoice
+from pi.visibot_prompts import PROMPTS, REFRESH_HINT
+from pi.visibot_voice import CommandPipeline, VisualVoice, VOICE_SESSION_SECONDS
 from pi.vision_client import VisionClient
 from tests.test_visibot_speech_v12 import wav_bytes
 
@@ -112,7 +112,7 @@ def test_actual_owner_side_effects_remain_serialized(caplog):
             assert voice.handle('寻找润肤露',None,epoch=9)
         assert client.task_text.call_count==1
         assert client.resolve_intent.call_count==2
-        assert speech.say.call_args.args==(PROMPTS['busy'],)
+        assert [call.args[0] for call in speech.say.call_args_list][-3:]==[PROMPTS['busy'],*REFRESH_HINT]
         assert 'reason=execution_inflight' in caplog.text and 'epoch=9' in caplog.text
         assert '润肤露' not in caplog.text
     finally:release.set();first.join(2)
@@ -160,7 +160,7 @@ def test_new_wake_between_resolver_guard_and_session_commit_survives(outcome):
         assert pipeline.submit(b'new-wake','防空营长',.99)
         wait_until(lambda:pipeline.pending_epoch is None)
         new_until=voice.until;spoken=list(speech.say.call_args_list)
-        assert new_until>time.monotonic()+110
+        assert new_until>time.monotonic()+VOICE_SESSION_SECONDS-5
         release.set();pipeline.workers.shutdown(wait=True)
         assert voice.until==new_until,'old post-guard code closed the newer wake session'
         assert speech.say.call_args_list==spoken,'old post-guard code spoke into the new session'
@@ -196,7 +196,7 @@ def test_new_wake_cannot_interleave_with_committed_old_reply(source):
         assert not wake_done.wait(.05),'new wake crossed the old guarded speech commit'
         release.set();assert wake_done.wait(1);waking.join(1)
         pipeline.workers.shutdown(wait=True);pipeline.stop_workers.shutdown(wait=True)
-        assert voice.until>time.monotonic()+110
+        assert voice.until>time.monotonic()+VOICE_SESSION_SECONDS-5
         assert speech.say.call_args_list[-1].args==(PROMPTS['wake'],)
     finally:
         release.set()

@@ -24,7 +24,7 @@ def active_voice():
 def test_unrecognized_or_clarification_ends_session_after_one_response(text):
     voice,speech,client=active_voice()
     voice.handle(text,None)
-    assert voice.until==0,'rejected speech must not open another 120-second upload window'
+    assert voice.until==0,'rejected speech must not reopen the command window'
     assert speech.say.call_count==1
     client.execute.assert_not_called()
 

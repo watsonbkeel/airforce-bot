@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from server.visibot_speech import SpeechServiceError
-from pi.visibot_voice import ACK, CommandPipeline
+from pi.visibot_voice import ACK, CommandPipeline, VOICE_SESSION_SECONDS
 from tests.test_visibot_speech_v12 import wav_bytes
 from tests.test_visibot_voice_busy import GOAL, setup, wait_until
 
@@ -43,7 +43,7 @@ def test_weak_prefix_only_authorizes_after_one_cloud_check(confidence,cloud):
             client.task_text.assert_called_once_with('找到润肤露',intent=GOAL)
             assert ACK not in [call.args[0] for call in speech.say.call_args_list]
         else:
-            assert voice.until>time.monotonic()+110
+            assert voice.until>time.monotonic()+VOICE_SESSION_SECONDS-5
             speech.say.assert_called_once_with(ACK)
             client.resolve_intent.assert_not_called();client.task_text.assert_not_called()
     finally:release.set();pipeline.close()
@@ -183,7 +183,7 @@ def test_confident_wake_still_acknowledges_before_cloud_finishes():
     try:
         assert pipeline.submit(wav_bytes(),'防空营长',.6,echo=True);assert entered.wait(1)
         speech.say.assert_called_once_with(ACK)
-        assert voice.until>time.monotonic()+110
+        assert voice.until>time.monotonic()+VOICE_SESSION_SECONDS-5
         speech.interrupt.assert_called_once()
     finally:release.set();pipeline.close()
 
@@ -198,7 +198,7 @@ def test_weak_approved_pronunciations_use_shared_prefix_for_local_and_cloud(loca
         speech.say.assert_not_called();assert voice.until==0
         release.set();pipeline.workers.shutdown(wait=True)
         speech.say.assert_called_once_with(ACK)
-        assert voice.until>time.monotonic()+110
+        assert voice.until>time.monotonic()+VOICE_SESSION_SECONDS-5
     finally:release.set();pipeline.close()
 
 

@@ -2,6 +2,33 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const settle=()=>new Promise(setImmediate)
 const root=path.join(__dirname,'../miniprogram'),protocol=require(root+'/utils/protocol')
 function app(wxOverrides={}){let result;vm.runInNewContext(fs.readFileSync(root+'/app.js','utf8'),{require:()=>protocol,App:value=>{result=value},wx:wxOverrides,setTimeout,clearTimeout,setInterval,clearInterval,Map,Set,ArrayBuffer,DataView});result.globalData={config:{base:'https://example.invalid',student_id:'s001',device_id:'camera-a',token:'test-only-parent'},state:{connected:true,status:{execution_ready:true,camera_active:true},operator:{},history:[]}};result.publish=patch=>Object.assign(result.globalData.state,patch);result.epoch=1;result.hidden=false;return result}
+test('idle device display does not claim the phone owns its control lease',()=>{
+ const state={connected:true,synced:true,status:{},operator:{operator:false,occupied:false}};
+ assert.equal(protocol.stateData(state).leaseLabel,'空闲 · 尚未持有控制权');
+ assert.equal(protocol.stateData({...state,operator:{operator:true}}).leaseLabel,'当前控制端');
+ assert.equal(protocol.stateData({...state,synced:false}).leaseLabel,'控制权待同步');
+});
+test('preview reports image errors independently of server camera status',()=>{
+ const a=app(),p=page('framing',a,{createBufferURL:()=> 'test:jpeg',revokeBufferURL(){}});
+ a.pendingFrame=new ArrayBuffer(4); a.ackPreview=()=>{};
+ p.canvas={createImage(){return {set src(value){this.onerror()}}}};
+ p.drawFrame();
+ assert.match(p.data.previewHint,/解码失败/);
+ assert.equal(p.frameBusy,false);
+});
+test('preview binds after first render and rejects callbacks from a hidden visit',()=>{
+ const a=app(), queries=[];
+ const wx={createSelectorQuery(){return {in(){return this},select(){return this},fields(){return this},exec(fn){queries.push(fn)}}},getWindowInfo:()=>({pixelRatio:1}),env:{USER_DATA_PATH:'/test'},getFileSystemManager:()=>({unlink(){}})};
+ a.subscribe=()=>()=>{}; a.connect=()=>{};
+ const p=page('framing',a,wx);
+ const canvas={getContext:()=>({}),requestAnimationFrame:()=>1,cancelAnimationFrame(){}};
+ const node=[{node:canvas,width:320,height:200}];
+ p.onShow(); queries.splice(0).forEach(fn=>fn([]));
+ p.onReady?.(); assert.equal(queries.length,1,'canvas must be queried after first render');
+ const stale=queries.shift(); p.onHide(); p.onShow(); stale(node);
+ assert.equal(typeof a.frameListener,'object');
+ queries.shift()(node); assert.equal(typeof a.frameListener,'function');
+});
 test('independent mini websocket watches without claiming control',()=>{
  let open;const sent=[];const a=app({connectSocket:()=>({onOpen:fn=>{open=fn},onMessage(){},onError(){},onClose(){},send:m=>sent.push(JSON.parse(m.data))})});a.refresh=async()=>{};a.connect();open();clearInterval(a.heartbeat);assert.equal(sent[0].control,false);
 });
@@ -47,7 +74,7 @@ test('standalone task cannot be created after backgrounding during camera prepar
 test('a rejected start retries the saved task and its request id without uploading or creating twice',async()=>{const a=app(),calls=[];a.ensurePreview=async()=>{};let fail=true;a.request=async(path,method,body)=>{calls.push({path,method,body});if(path==='/tasks')return{task_id:'a'.repeat(32),state:'queued',goal:body};if(fail){fail=false;throw new Error('preflight rejected')}return{task_id:'a'.repeat(32),state:'running'}};const goal={description:'find person',target_kind:'person',quantity:'single',match_mode:'category'};await assert.rejects(a.startGoal(goal));await a.startGoal(goal);assert.equal(calls.filter(c=>c.path==='/tasks').length,1);const controls=calls.filter(c=>c.path.endsWith('/control'));assert.equal(controls.length,2);assert.equal(controls[0].body.request_id,controls[1].body.request_id)})
 test('late refresh from another connection cannot populate a newly selected device',async()=>{const a=app(),releases=[];a.request=()=>new Promise(resolve=>releases.push(resolve));const refreshing=a.refresh();a.epoch++;releases[0]({old_device:true});releases[1]({tasks:[]});await refreshing;assert.equal(a.globalData.state.status.old_device,undefined);assert.equal(a.globalData.state.task,undefined)})
 test('video drawing never passes JPEGs to setData and bounds rendering to one active decode',()=>{const source=fs.readFileSync(root+'/pages/framing/index.js','utf8');let page;const a={pendingFrame:new ArrayBuffer(20)};vm.runInNewContext(source,{require:()=>protocol,Page:value=>{page=value},getApp:()=>a,wx:{createBufferURL:()=> 'blob:test',revokeBufferURL(){}},Date,Math,Number,Promise});const image={};page.canvas={createImage:()=>image};page.context={drawImage(){}};page.visible=true;page.setData=()=>assert.fail('video must not call setData');page.drawFrame();assert.equal(page.frameBusy,true);assert.equal(a.pendingFrame,null);image.onload();assert.equal(page.frameBusy,false)})
-test('independent mini has the three requested tabs and deployment AppID placeholder',()=>{const config=JSON.parse(fs.readFileSync(root+'/app.json'));assert.deepEqual(config.tabBar.list.map(x=>x.text),['取景','照片','设备']);assert.equal(JSON.parse(fs.readFileSync(root+'/project.config.json')).appid,'touristappid')})
+test('independent mini has the three requested tabs and a configurable placeholder AppID',()=>{const config=JSON.parse(fs.readFileSync(root+'/app.json'));assert.deepEqual(config.tabBar.list.map(x=>x.text),['取景','照片','设备']);assert.equal(JSON.parse(fs.readFileSync(root+'/project.config.json')).appid,'touristappid')})
 test('uint32 frame sequence wraps and source resets clear prior state',()=>{assert.equal(protocol.newer32(0,0xffffffff),true);assert.equal(protocol.newer32(0xffffffff,0),false);assert.equal(protocol.newer32(3,3),false)})
 test('disconnected and idle state never paints old online cloud detections',()=>{const state={connected:false,status:{camera_fresh:true,execution_ready:true,observation:{phase:'fine_align',detections:[{box:[.1,.1,.2,.2]}]}},operator:{},task:null,history:[]};const data=protocol.stateData(state);assert.deepEqual(data.boxes,[]);assert.equal(data.cameraState,'unknown');assert.equal(data.safetyState,'unknown');assert.equal(data.stage,'待命')})
 test('state bridge bounds history/events and does not send over 100KB',()=>{const state={connected:true,status:{observation:{detections:[]}},operator:{},task:{task_id:'a',state:'running',events:Array(500).fill({kind:'moved',data:{blob:'x'.repeat(1000)}}),photos:[],targets:[]},history:Array(50).fill({events:Array(100).fill('x'.repeat(1000))})};assert.ok(JSON.stringify(protocol.stateData(state)).length<100000)})
@@ -170,7 +197,6 @@ test('mini speaker failure preserves confirmed value and requires refresh; stale
  assert.equal(calls,1);assert.equal(p.data.volumeValue,40);assert.equal(p.data.volumeStale,true);assert.match(p.data.volumeMessage,/未确认|刷新/);
  let finish;a.request=()=>new Promise(resolve=>finish=resolve);const pending=p.volumeRefresh();a.epoch++;finish({available:true,volume:95,output_id:'b'.repeat(64)});await pending;assert.equal(p.data.volumeValue,40);
 });
-
 test('mini exposes startup feedback without asking to repeat range confirmation',()=>{
  for(const state of ['checking','ready','failed']){
   const message=state==='ready'?'开机自检通过，可直接对话。':state==='failed'?'舵机反馈异常，请检查接线。':'正在开机自检，请稍候。';

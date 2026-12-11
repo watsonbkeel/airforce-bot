@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光影观察站 · Visibot 创作课</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f6f3eb; color: #202823; font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.6; }
+  main { max-width: 1000px; margin: auto; padding: clamp(20px, 5vw, 64px); }
+  h1 { font-size: clamp(2.4rem, 7vw, 4.4rem); letter-spacing: -.055em; margin: 0; }
+  header p { margin: .25rem 0 1.8rem; color: #4c554d; }
+  h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  button, label { font: inherit; }
+  button { background: #fffdf6; border: 1px solid #90968b; border-radius: 6px; color: #202823; cursor: pointer; padding: .45rem .85rem; }
+  button:hover, button[aria-pressed="true"] { background: #dcebd9; border-color: #286246; }
+  :focus-visible { outline: 3px solid #b55513; outline-offset: 3px; }
+  .samples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .upload { display: block; margin: 1.25rem 0; font-weight: 650; }
+  input { display: block; margin-top: .3rem; font: inherit; max-width: 100%; }
+  .lab { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.1rem; align-items: start; }
+  figure { margin: 0; }
+  canvas { width: 100%; display: block; aspect-ratio: 16 / 9; background: #e3e1d7; border: 1px solid #a6ada3; border-radius: 6px; }
+  figcaption { margin-top: .4rem; overflow-wrap: anywhere; }
+  aside { background: #163f34; color: #f6f5e9; border-radius: 8px; padding: 1.25rem; }
+  .scale { font-size: .8rem; color: #c8d8c9; }
+  #mean { display: block; color: #f0d58d; font: 650 3.25rem/1.15 "IBM Plex Mono", monospace; }
+  dl { display: flex; gap: 1.7rem; margin: .8rem 0; }
+  dt { color: #c8d8c9; font-size: .85rem; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #advice { border-top: 1px solid #6f8a7c; margin: .7rem 0 0; padding-top: .7rem; }
+  @media (max-width: 640px) { .lab { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <header><h1>光影观察站</h1><p>同一个纸偶，换一盏灯，照片里的数字会怎么变？</p></header>
+  <h2>用对照图试一试</h2>
+  <div class="samples" id="samples">
+    <button type="button" data-left="30" data-right="30">暗灰</button>
+    <button type="button" data-left="128" data-right="128">中灰</button>
+    <button type="button" data-left="226" data-right="226">亮灰</button>
+    <button type="button" data-left="64" data-right="192">左暗右亮</button>
+    <button type="button" data-left="192" data-right="64">左亮右暗</button>
+  </div>
+  <label class="upload">或选一张本机照片（JPG、PNG）
+    <input id="photo" type="file" accept="image/jpeg,image/png">
+  </label>
+  <div class="lab">
+    <figure><canvas id="preview" width="640" height="360" aria-label="所选照片或对照图的预览"></canvas><figcaption id="source"></figcaption></figure>
+    <aside aria-live="polite">
+      <h2>整张图的平均亮度</h2>
+      <strong id="mean">—</strong><span class="scale">0 黑 · 255 白</span>
+      <dl><div><dt>左半幅</dt><dd id="left">—</dd></div><div><dt>右半幅</dt><dd id="right">—</dd></div></dl>
+      <p id="advice"></p>
+    </aside>
+  </div>
+</main>
+<script>
+  // 学生改编区。三个读数都在 0 到 255 之间。先写出预期，再改一条规则。
+  function describeLight(reading) {
+    if (reading.mean < 70) return '画面偏暗。给纸偶加一点光，再拍一张比较。';
+    if (reading.mean > 190) return '画面偏亮。把灯移远一点，再拍一张比较。';
+    return '整张图的亮度适中。看看纸偶脸上的细节也清楚吗？';
+  }
+
+  // 取样思路来自 pi/vision_worker.py 的 Worker.acquire。课堂额外计算左右半幅。
+  function measureLight(image) {
+    const sample = document.createElement('canvas');
+    sample.width = 160;
+    sample.height = 90;
+    const context = sample.getContext('2d');
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, sample.width, sample.height);
+    context.drawImage(image, 0, 0, sample.width, sample.height);
+    const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+    let leftTotal = 0;
+    let rightTotal = 0;
+    for (let y = 0; y < sample.height; y++) {
+      for (let x = 0; x < sample.width; x++) {
+        const i = 4 * (y * sample.width + x);
+        const gray = .299 * pixels[i] + .587 * pixels[i + 1] + .114 * pixels[i + 2];
+        if (x < sample.width / 2) leftTotal += gray;
+        else rightTotal += gray;
+      }
+    }
+    const count = sample.width * sample.height;
+    return {
+      mean: Math.round((leftTotal + rightTotal) / count),
+      left: Math.round(leftTotal / (count / 2)),
+      right: Math.round(rightTotal / (count / 2))
+    };
+  }
+
+  const preview = document.getElementById('preview');
+  const display = preview.getContext('2d');
+  const photo = document.getElementById('photo');
+  const buttons = [...document.querySelectorAll('#samples button')];
+  let selection = 0;
+
+  function updateNumbers(reading, advice) {
+    for (const key of ['mean', 'left', 'right']) {
+      document.getElementById(key).textContent = reading ? reading[key] : '—';
+    }
+    document.getElementById('advice').textContent = advice;
+  }
+
+  function resetDisplay(source) {
+    display.clearRect(0, 0, preview.width, preview.height);
+    document.getElementById('source').textContent = source;
+    buttons.forEach(button => button.setAttribute('aria-pressed', 'false'));
+  }
+
+  function showImage(image, source) {
+    resetDisplay(source);
+    const ratio = Math.min(preview.width / image.width, preview.height / image.height);
+    const width = ratio * image.width;
+    const height = ratio * image.height;
+    const x = (preview.width - width) / 2;
+    const y = (preview.height - height) / 2;
+    display.fillStyle = 'white';
+    display.fillRect(x, y, width, height);
+    display.drawImage(image, x, y, width, height);
+    const reading = measureLight(image);
+    updateNumbers(reading, describeLight(reading));
+  }
+
+  function showSample(button) {
+    selection++;
+    photo.value = '';
+    const image = document.createElement('canvas');
+    image.width = 160;
+    image.height = 90;
+    const brush = image.getContext('2d');
+    [button.dataset.left, button.dataset.right].forEach((level, side) => {
+      brush.fillStyle = 'rgb(' + [level, level, level].join(',') + ')';
+      brush.fillRect(side * 80, 0, 80, 90);
+    });
+    showImage(image, '课堂对照图 · ' + button.textContent);
+    button.setAttribute('aria-pressed', 'true');
+  }
+
+  buttons.forEach(button => button.addEventListener('click', () => showSample(button)));
+  photo.addEventListener('change', async () => {
+    const file = photo.files[0];
+    if (!file) return;
+    const current = ++selection;
+    resetDisplay('本机文件 · ' + file.name);
+    updateNumbers(null, '正在读取照片…');
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      updateNumbers(null, '请把照片导出为 JPG 或 PNG，再选一次。');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (current === selection) showImage(image, '本机照片 · ' + file.name);
+    } catch {
+      if (current === selection) updateNumbers(null, '照片读取失败，请换一张 JPG 或 PNG。');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+  showSample(buttons[1]);
+</script>
+</html>

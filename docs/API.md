@@ -43,6 +43,8 @@
 
 Pi对应任务/控制API一般为 `/api/` + 后缀，实时入口为 `/api/live`。Pi本地额外提供默认中位维护接口 `/api/default-center`，不由公共服务转发；现场人员必须确认当前位置。开启统一控制后旧 `/api/move` 等旧式无request_id动作入口被拒绝。
 
+Pi本地另有 `POST /api/startup-check`：设备鉴权和当前operator均须通过，无活动任务或在途动作，且启用真实PT反馈时才重新自检。只读取反馈，不运动、不亮灯、不改范围或中位；控制端/语音/停止代次变化使迟到结果失效。公共relay不提供该路由，也不扩展其他身份的供应商权限。
+
 ## 任务示例
 
 创建一个充电宝目标的正文（创建本身不执行）：
@@ -62,11 +64,15 @@ Pi对应任务/控制API一般为 `/api/` + 后缀，实时入口为 `/api/live`
 
 需要当前operator、相机新鲜画面与现场准备完成，再向任务control发送 `{"request_id":"example-start-001","action":"start"}`。多个目标使用quantity=all和target_count=N（1～64）；所有目标使用quantity=all并省略或清空target_count。文字中“一个”与数量选项冲突时拒绝，不猜用户意图。
 
+停止可选携带 `expected_generation`，例如 `{"request_id":"example-stop-001","action":"stop","expected_generation":2}`。设备在事务中比较任务轮次，不匹配即拒绝；stop不接受 `expected_revision`。不带条件的stop保持兼容，其他动作的字段约束不变。公共relay复用 `pi.visibot.ControlInput`，两端须同版本；现有网页/小程序仍可使用原停止格式，语音刷新使用条件停止。
+
 任务响应含task_id、goal、state、generation、round_generation、事件、结果摘要/照片；阶段、扫描/识别进度、最终复核尝试数等在状态中展示。完成数只统计通过验证的目标；目标照、亮灯成功和回正分别报告。网页/小程序必须显示失败原因、准备不足和在途状态。
 
 手动动作包括request_id、expires_at（Unix秒）、steps，例如移动、灯光、拍照；不得用旧位置猜相对移动。控制权/任务租约约30秒，前台通常每10秒续约；按同一task_id/generation续约，不能因WS重连就自动start。
 
 ## 微信
+
+小程序默认“记住连接”先请求 `GET /api/vision/devices?student_id=用户编号`，携带原用户连接凭证；返回列表必须包含所选设备才本机保存。此流程不调用微信code接口，后续仍使用相同公共设备鉴权。401/403要求重新输入，普通网络错误保留记忆；清除仅删除本机连接，不撤销其他客户端授权。下面的微信会话接口供已有会话兼容及可选微信功能。
 
 `POST /api/mp/session` 接受真实wx.login code，可携带device_id与parent_credential首次绑定；否则返回绑定所需ticket，后续带一次性binding_code完成。`POST P/binding-codes` 由原始用户凭证签发10分钟一次性码；微信会话不能继续签发。
 

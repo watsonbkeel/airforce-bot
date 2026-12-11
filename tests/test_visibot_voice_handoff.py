@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from pi.visibot_prompts import PROMPTS,speech_text
-from pi.visibot_voice import VisualVoice
+from pi.visibot_voice import VisualVoice, VOICE_SESSION_SECONDS
 from pi.vision_client import VisionClient
 
 GOAL={'description':'桌上两部手机','target_kind':'other','quantity':'all','target_count':2,
@@ -55,7 +55,7 @@ def test_blocked_new_goal_speaks_complete_trusted_old_goal_and_start_time():
     assert '三' in ''.join(spoken)
     assert all(len(text)<=16 and speech_text(text)==text for text in spoken)
     assert client.pending_goal['goal']==GOAL and client.pending_goal['old_task']['generation']==4
-    assert voice.until>time.monotonic()+110
+    assert voice.until>time.monotonic()+VOICE_SESSION_SECONDS-5
     assert not posted and not any(p=='/api/stop' for _,p,_ in calls)
 
 

@@ -24,18 +24,19 @@ from .visibot_metrics import Metrics
 from .audio import VoiceActivity,find_usb_mic,split_vision_wake,amplify
 from .vision_bluetooth import capture_device, playback_device, audio_environment, capture_command, playback_command, read_route, audio_path
 from .vision import parse_vision_command
-from .vision_client import VisionClient,VoiceReply,parse_task_intent,parse_explicit_manual
-from .visibot_prompts import PROMPTS,speech_text
+from .vision_client import VisionClient,VoiceReply,parse_task_intent,parse_explicit_manual,is_refresh_command
+from .visibot_prompts import PROMPTS,REFRESH_HINT,REFRESH_READY,REFRESH_WORKING,REFRESH_FAILURES,speech_text
 from .visibot_speech_cache import PromptCache
 from server.visibot_speech import validate_wav, SpeechServiceError
 
 LOG=logging.getLogger('visibot-voice')
 ACK=PROMPTS['wake']
 STOP_WORDS=('停止','结束','停止任务','停止视觉任务','结束任务')
-SPOKEN_PROMPTS=frozenset(split_vision_wake(text)[1] for text in PROMPTS.values())
+SPOKEN_PROMPTS=frozenset(split_vision_wake(text)[1] for text in (*PROMPTS.values(),*REFRESH_HINT,REFRESH_READY,REFRESH_WORKING))
 # Visual commands may contain a natural pause before the object name. Keep
 # this separate from the generic audio helper's timing.
 VOICE_SILENCE_CHUNKS=10
+VOICE_SESSION_SECONDS=20
 
 
 def create_voice_vad(threshold=450,log=None):
@@ -66,6 +67,7 @@ class VisualVoice:
         self.client=client or VisionClient()
         self.speak=speak or (lambda text:None)
         self.until=0.;self.busy=threading.Lock();self.session_lock=threading.RLock()
+        self.refresh_until=0.
         if isinstance(self.client,VisionClient):self.client.session_lock=self.session_lock
 
     def sync_terminal(self):
@@ -81,6 +83,14 @@ class VisualVoice:
 
     def _say_reply(self,message):
         sentences=message.sentences if isinstance(message,VoiceReply) else None
+        from .vision_startup import MESSAGES
+        needs_refresh=(isinstance(self.client,VisionClient) and
+            (str(message) in REFRESH_FAILURES or str(message) in set(MESSAGES.values())-{
+                MESSAGES['ready'],MESSAGES['checking']}))
+        if needs_refresh:
+            self.refresh_until=time.monotonic()+120
+            sentences=(*(sentences or (speech_text(message),)),*REFRESH_HINT)
+        if str(message)==REFRESH_READY:self.refresh_until=0.
         if sentences is None:self.speak(speech_text(message));return
         batch=getattr(getattr(self.speak,'__self__',None),'say_batch',None)
         if callable(batch):batch(sentences)
@@ -93,7 +103,7 @@ class VisualVoice:
             if guard is not None and not guard():return False
             if ignore_noise is not None and ignore_noise():return True
             if close:self.until=0.
-            elif renew:self.until=time.monotonic()+120
+            elif renew:self.until=time.monotonic()+VOICE_SESSION_SECONDS
             if reply is not None:self._say_reply(reply)
             return True
 
@@ -105,9 +115,11 @@ class VisualVoice:
             wake,rest=split_vision_wake(text)
             if confidence is not None and confidence < (.5 if rest else .6):return False
             compact=rest.replace(' ','')
+            refresh=is_refresh_command(rest)
             watched_stop=compact in STOP_WORDS and getattr(self.client,'watching_task',False) is True
-            if not wake and time.monotonic()>=self.until and not watched_stop:return False
-            if wake:self.until=time.monotonic()+120
+            if (not wake and time.monotonic()>=self.until and not watched_stop
+                    and not (refresh and time.monotonic()<self.refresh_until)):return False
+            if wake:self.until=time.monotonic()+VOICE_SESSION_SECONDS
             if not rest:self.speak(ACK);return True
         if compact in STOP_WORDS or compact in ('退出视觉模式','结束视觉模式'):
             scope=self.client.dispatch_scope(guard,epoch) if isinstance(self.client,VisionClient) else nullcontext()
@@ -132,7 +144,7 @@ class VisualVoice:
                 if guard is not None and not guard():return False
                 started=time.monotonic()
                 LOG.info('视觉目标解析开始 epoch=%s chars=%d',epoch,len(rest))
-                try:resolved=self.client.resolve_intent(rest)
+                try:resolved={'action':'refresh'} if refresh else self.client.resolve_intent(rest)
                 except (httpx.HTTPError,RuntimeError,ValueError,KeyError,TypeError) as exc:
                     current=guard is None or guard()
                     LOG.info('视觉目标解析结束 epoch=%s elapsed_ms=%d outcome=%s type=%s',
@@ -169,13 +181,16 @@ class VisualVoice:
                 if real_client and task and (task.get('action')=='replace_pending' or 'handoff_goal' in task):
                     message=self.client.task_text(rest,intent=task,
                         progress=lambda reply:self._commit_session(guard,session_lock,reply=reply))
+                elif real_client and task and task.get('action')=='refresh':
+                    self._commit_session(guard,session_lock,reply=REFRESH_WORKING)
+                    message=self.client.task_text(rest,intent=task)
                 else:
                     message=(self.client.task_text(rest,intent=task) if real_client and task else
                              self.client.task_text(rest) if task else self.client.execute(manual))
                 with session_lock:
                     if guard is None or guard():
                         self._say_reply(message)
-                        if isinstance(message,VoiceReply) and message.keep_session:self.until=time.monotonic()+120
+                        if isinstance(message,VoiceReply) and message.keep_session:self.until=time.monotonic()+VOICE_SESSION_SECONDS
                         elif (getattr(self.client,'watching_task',False) is True
                                 or (real_client and self.client.last_error)):self.until=0.
             return True
@@ -190,6 +205,7 @@ class Speech:
         self.closed=closed;self.messages=queue.Queue(maxsize=24);self.playing=False;self.player=None;self.guard_until=0.
         self.epoch=0;self.recent_sentences=deque(maxlen=180)
         self._ack_queued_at=0.
+        self.refresh_pending_epoch=None;self.refresh_completed=None
         self.state_lock=threading.RLock();self._play_epoch=None;self._active_text=None;self._cancelled_ack_epoch=None
         self.cache=PromptCache(os.environ.get('VISIBOT_PROMPT_CACHE', '/opt/airforce-bot/data/visibot-prompts'))
         self.thread=threading.Thread(target=self.run,daemon=True);self.thread.start()
@@ -205,8 +221,11 @@ class Speech:
         text=speech_text(text)
         if text in (ACK,PROMPTS['stopping'],PROMPTS['stopped']):self.clear_pending()
         if text==ACK:self._ack_queued_at=time.monotonic()
+        if text==REFRESH_READY:self.refresh_pending_epoch=self.epoch
         try:self.messages.put_nowait((self.epoch,text))
-        except queue.Full:LOG.warning('播报队列已满，状态仍可在网页查看')
+        except queue.Full:
+            if text==REFRESH_READY:self.refresh_pending_epoch=None
+            LOG.warning('播报队列已满，状态仍可在网页查看')
     def is_recent_prompt(self,text):
         compact=split_vision_wake(text)[1].replace(' ','')
         with self.state_lock:
@@ -220,8 +239,11 @@ class Speech:
         # One queue item preserves a long target without overflowing the
         # 24-item queue. The playback epoch still cancels every later sentence.
         with self.state_lock:
+            if REFRESH_READY in sentences:self.refresh_pending_epoch=self.epoch
             try:self.messages.put_nowait((self.epoch,sentences))
-            except queue.Full:LOG.warning('播报队列已满，状态仍可在网页查看')
+            except queue.Full:
+                if REFRESH_READY in sentences:self.refresh_pending_epoch=None
+                LOG.warning('播报队列已满，状态仍可在网页查看')
 
     def cancel_ack(self,epoch):
         """Cancel only this wake acknowledgement, preserving task broadcasts."""
@@ -281,7 +303,13 @@ class Speech:
                     if not self.closed.is_set() and epoch==self.epoch:
                         with self.state_lock:self.recent_sentences.append((time.monotonic(),split_vision_wake(text)[1].replace(' ','')))
                         self.play(data)
+                        if text==REFRESH_READY:
+                            with self.state_lock:
+                                if epoch==self.epoch:
+                                    self.refresh_pending_epoch=None
+                                    self.refresh_completed=(epoch,time.monotonic())
                 except Exception as exc:
+                    if text==REFRESH_READY and epoch==self.epoch:self.refresh_pending_epoch=None
                     LOG.warning('视觉播报未确认 type=%s',type(exc).__name__)
                     # A verified same-pack generic prompt is the only fallback.
                     if text not in PROMPTS.values() and epoch==self.epoch:
@@ -349,9 +377,38 @@ class CommandPipeline:
             if isinstance(voice.client,VisionClient):voice.client.session_lock=self.lock
         self.workers=ThreadPoolExecutor(max_workers=2,thread_name_prefix='visibot-asr')
         self.stop_workers=ThreadPoolExecutor(max_workers=1,thread_name_prefix='visibot-stop')
-        self.stop_future=None;self.closed=False;self.pending_epoch=None;self.wake_probe=None
+        self.stop_future=None;self.timeout_future=None;self.closed=False;self.pending_epoch=None;self.wake_probe=None
         self.noise_attempts=0;self.noise_deadline=min(self.voice.until,time.monotonic()+8)
         self.metrics=Metrics('voice_admission')
+        self._refresh_completion=None
+        self.keyword_probe_after=0.
+
+    def wake_only_mode(self):
+        """Inactive listening needs only a wake proposal; commands keep full ASR."""
+        with self.lock:
+            return (time.monotonic()>=self.voice.until
+                    and time.monotonic()>=self.voice.refresh_until
+                    and getattr(self.voice.client,'watching_task',False) is not True
+                    and self.pending_epoch is None)
+
+    def _keyword_candidate(self,wav,text,confidence,echo):
+        # A restricted grammar can force words onto unrelated sounds. It never
+        # grants authority, even at confidence 1.0: original audio must pass the
+        # existing strict cloud prefix check before ACK/session/intent changes.
+        if not self.wake_only_mode():
+            self.metrics.add('drop_keyword_stale_mode');return False
+        if echo or self.speech.playing or time.monotonic()<self.speech.guard_until:
+            self.metrics.add('drop_keyword_playback');return False
+        if (not split_vision_wake(text)[0] or confidence is None or confidence<.75
+                or not 16044<=len(wav)<=576044):
+            self.metrics.add('drop_keyword_noise');return False
+        if time.monotonic()<self.keyword_probe_after:
+            self.metrics.add('drop_keyword_cooldown');return False
+        if not self._confirm_wake(wav):return False
+        self.keyword_probe_after=time.monotonic()+6
+        self.metrics.add('keyword_probe_attempt')
+        LOG.info('视觉唤醒候选已提交 confidence=%.2f bytes=%d',confidence,len(wav))
+        return True
 
     def invalidate(self,reset_session=True):
         with self.lock:
@@ -373,6 +430,59 @@ class CommandPipeline:
                     or now>=self.noise_deadline or self.noise_attempts>=2):return False
             self.noise_attempts+=1
             LOG.info('视觉语音片段忽略 reason=%s epoch=%d noise_attempt=%d',reason,epoch,self.noise_attempts)
+            return True
+
+    def expire_idle(self,now=None):
+        """Fence one expired command window and run bounded safe cleanup.
+
+        A segment admitted before the deadline owns ``pending_epoch`` until its
+        ASR, intent resolution and command commit finish, so provider latency is
+        never mistaken for user silence. While cleanup is running, a new wake is
+        held until stop/light/home settlement completes instead of racing an old
+        timeout into a new voice epoch.
+        """
+        with self.lock:
+            current=time.monotonic() if now is None else now
+            if isinstance(self.speech,Speech):
+                completed=getattr(self.speech,'refresh_completed',None)
+                if completed and completed[0]==self.speech.epoch and completed!=self._refresh_completion:
+                    self._refresh_completion=completed
+                    if self.voice.until>0:self.voice.until=completed[1]+VOICE_SESSION_SECONDS
+                if getattr(self.speech,'refresh_pending_epoch',None)==self.speech.epoch:return False
+            if (self.closed or (self.timeout_future is not None and not self.timeout_future.done())
+                    or self.voice.until<=0 or current<self.voice.until
+                    or self.pending_epoch is not None or self.wake_probe is not None
+                    or self.voice.busy.locked()):
+                return False
+            self.epoch+=1;timeout_epoch=self.epoch
+            self.pending_epoch=None;self.wake_probe=None;self.noise_attempts=0;self.noise_deadline=0.
+            self.voice.until=0.
+            if isinstance(getattr(self.voice,'client',None),VisionClient):
+                self.voice.client.voice_epoch=timeout_epoch
+            self.speech.clear_pending();self.speech.interrupt()
+
+            def recover():
+                self.speech.say(PROMPTS['stopping'])
+                try:
+                    client=getattr(self.voice,'client',None)
+                    if not callable(getattr(client,'idle_timeout_recover',None)):
+                        reply=PROMPTS['stopped']
+                    elif isinstance(client,VisionClient):
+                        def valid():
+                            with self.lock:return not self.closed and self.epoch==timeout_epoch
+                        with client.dispatch_scope(valid,timeout_epoch):
+                            reply=client.idle_timeout_recover()
+                    else:
+                        reply=client.idle_timeout_recover()
+                    with self.lock:
+                        if not self.closed and self.epoch==timeout_epoch:self.speech.say(reply)
+                except Exception as exc:
+                    LOG.warning('视觉空闲超时收尾未确认 type=%s',type(exc).__name__)
+                    with self.lock:
+                        if not self.closed and self.epoch==timeout_epoch:self.speech.say(PROMPTS['operation_error'])
+
+            self.timeout_future=self.stop_workers.submit(recover)
+            LOG.info('视觉语音等待超时 epoch=%d seconds=%d',timeout_epoch,VOICE_SESSION_SECONDS)
             return True
 
     def _confirm_wake(self,wav):
@@ -398,17 +508,19 @@ class CommandPipeline:
                 result=(self.transcribe(wav,guard=probe_current) if isinstance(self.transcribe,DeviceASR)
                         else self.transcribe(wav))
                 cloud_wake,command=split_vision_wake(result['text'])
-                if not cloud_wake:return
+                if not cloud_wake:
+                    self.metrics.add('wake_probe_rejected');return
                 with self.lock:
                     if self.closed or self.epoch!=base_epoch or self.wake_probe is not token:return
                     self.epoch+=1;committed_epoch=self.epoch;self.pending_epoch=committed_epoch
                     self.wake_probe=None;self.noise_attempts=0
-                    self.voice.until=time.monotonic()+120;self.noise_deadline=time.monotonic()+8
+                    self.voice.until=time.monotonic()+VOICE_SESSION_SECONDS;self.noise_deadline=time.monotonic()+8
                     if isinstance(getattr(self.voice,'client',None),VisionClient):
                         self.voice.client.voice_epoch=committed_epoch
                     self.speech.clear_pending();self.speech.interrupt()
                     if not command:self.speech.say(ACK)
                 LOG.info('视觉唤醒云核对完成 epoch=%d chars=%d',committed_epoch,len(command))
+                self.metrics.add('wake_confirmed')
                 if command:self.voice.handle(command,None,guard=current,epoch=committed_epoch,session_lock=self.lock)
             except Exception as exc:
                 # Before confirmation, even provider/no-speech errors convey
@@ -426,15 +538,20 @@ class CommandPipeline:
         self.workers.submit(recognize)
         return True
 
-    def submit(self,wav,local_text,local_confidence,echo=False):
+    def submit(self,wav,local_text,local_confidence,echo=False,*,wake_candidate=False):
         # Local admission, epoch changes, clear/ACK and session opening are one
         # short transition; workers never hold this lock during cloud/owner IO.
         self.metrics.add('segments')
         if local_text.strip():self.metrics.add('nonempty_segments')
-        with self.lock:return self._submit(wav,local_text,local_confidence,echo)
+        with self.lock:return self._submit(wav,local_text,local_confidence,echo,wake_candidate=wake_candidate)
 
-    def _submit(self,wav,local_text,local_confidence,echo=False):
+    def _submit(self,wav,local_text,local_confidence,echo=False,*,wake_candidate=False):
         if self.closed:return False
+        if self.timeout_future is not None and not self.timeout_future.done():
+            LOG.info('视觉语音片段忽略 reason=idle_cleanup')
+            self.metrics.add('drop_idle_cleanup')
+            return False
+        if wake_candidate:return self._keyword_candidate(wav,local_text,local_confidence,echo)
         wake,rest=split_vision_wake(local_text)
         confident=local_confidence is not None and local_confidence >= .6
         active=time.monotonic()<self.voice.until
@@ -461,6 +578,21 @@ class CommandPipeline:
             LOG.info('视觉语音片段忽略 reason=known_prompt')
             self.metrics.add('drop_known_prompt')
             return False
+        # The recovery command remains usable when cloud ASR/intent failed.
+        # Only a confident complete local command within a prior authorization
+        # may run; playback, quoted prompts and ambient speech grant none.
+        if is_refresh_command(rest) and (echo or self.speech.playing or time.monotonic()<self.speech.guard_until):
+            self.metrics.add('drop_refresh_echo');return False
+        if (confident and is_refresh_command(rest)
+                and (wake or active or time.monotonic()<self.voice.refresh_until)):
+            self.invalidate(reset_session=False)
+            self.voice.until=time.monotonic()+VOICE_SESSION_SECONDS
+            refresh_epoch=self.epoch
+            def current_refresh():
+                with self.lock:return not self.closed and self.epoch==refresh_epoch
+            self.workers.submit(self.voice.handle,local_text,local_confidence,
+                guard=current_refresh,epoch=refresh_epoch,session_lock=self.lock)
+            return True
         if wake and not confident:
             # This does not lower the .6 local authorization threshold. Only
             # the shared strict wake prefix at .4-.6 may request cloud proof.
@@ -487,7 +619,8 @@ class CommandPipeline:
                 LOG.info('视觉语音重叠片段交云端复核 reason=completed_local_command')
         ack_epoch=None
         if wake and confident:
-            self.invalidate(reset_session=False);self.voice.until=time.monotonic()+120
+            self.metrics.add('wake_local')
+            self.invalidate(reset_session=False);self.voice.until=time.monotonic()+VOICE_SESSION_SECONDS
             with self.lock:self.noise_deadline=time.monotonic()+8
             if not rest:
                 self.speech.say(ACK);ack_epoch=self.speech.epoch
@@ -544,9 +677,11 @@ class CommandPipeline:
                     valid=not self.closed and epoch==self.epoch
                     if valid and not (no_speech and ack_epoch is not None):
                         # One failed command gets one response. Do not upload
-                        # background/our own repeat prompt for another 120s.
+                        # background/our own repeat prompt for another window.
                         self.voice.until=0.
-                        self.speech.say(PROMPTS['repeat'] if no_speech else PROMPTS['asr_error'])
+                        message=PROMPTS['repeat'] if no_speech else PROMPTS['asr_error']
+                        if isinstance(self.voice,VisualVoice):self.voice._say_reply(message)
+                        else:self.speech.say(message)
                 if valid:LOG.info('视觉云识别未受理 epoch=%d reason=%s',epoch,'no_speech' if no_speech else 'provider_error')
                 if not no_speech:
                     LOG.warning('视觉云识别未确认 type=%s status=%s',type(exc).__name__,
@@ -570,19 +705,37 @@ class ChineseRecognizer:
     """Reuse the installed ASR decoder, without installing any visual model."""
     def __init__(self,model):
         import vosk
+        self.model=model;self.wake_decoder=None;self.wake_only=False;self.wake_candidate=False
         self.decoder=vosk.KaldiRecognizer(model,16000);self.decoder.SetWords(True)
         self.decoder.AcceptWaveform(b'\0'*32000);self.decoder.FinalResult();self.reset()
+    @property
+    def active_decoder(self):return self.wake_decoder if self.wake_only else self.decoder
+    def set_wake_only(self,enabled):
+        enabled=enabled is True
+        if enabled==self.wake_only:return
+        if enabled and self.wake_decoder is None:
+            import vosk
+            # [unk] is essential: non-wake audio has an explicit rejection path.
+            grammar=json.dumps(['防空 营长','防控 营长','[unk]'],ensure_ascii=False)
+            self.wake_decoder=vosk.KaldiRecognizer(self.model,16000,grammar)
+            self.wake_decoder.SetWords(True)
+        self.reset();self.wake_only=enabled;self.reset()
     def reset(self):
-        self.decoder.Reset();self.results=[]
+        self.active_decoder.Reset();self.results=[];self.wake_candidate=False
     def feed(self,pcm):
-        if self.decoder.AcceptWaveform(pcm):self.results.append(json.loads(self.decoder.Result()))
+        endpoint=self.active_decoder.AcceptWaveform(pcm)
+        if endpoint:self.results.append(json.loads(self.active_decoder.Result()))
+        return endpoint
     def finish(self):
+        mode=self.wake_only
         try:
-            parts=self.results+[json.loads(self.decoder.FinalResult())]
+            parts=self.results+[json.loads(self.active_decoder.FinalResult())]
             words=[word for part in parts for word in part.get('result',[])]
-            return (' '.join(part['text'] for part in parts if part.get('text')),
+            result=(' '.join(part['text'] for part in parts if part.get('text')),
                     sum(w.get('conf',0) for w in words)/len(words) if words else 0)
         finally:self.reset()
+        self.wake_candidate=mode
+        return result
     def __call__(self,wav):
         try:
             with wave.open(io.BytesIO(wav),'rb') as stream:pcm=stream.readframes(stream.getnframes())
@@ -647,8 +800,9 @@ def voice_loop(closed):
 
             with pipeline.lock:
                 if voice.sync_terminal():pipeline.invalidate();local.invalidate();pcm_chunks.reset()
+                else:pipeline.expire_idle()
             message=voice.client.poll_message()
-            if message:speech.say(message)
+            if message:voice._say_reply(message)
             if not chunk:continue
             echo=speech.playing or time.monotonic()<speech.guard_until
             for frame in pcm_chunks.feed(chunk):

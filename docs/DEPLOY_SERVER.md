@@ -82,7 +82,7 @@ sudo systemctl reload nginx
 
 打开 `https://你的域名/vision/`。用户编号、设备编号和连接密码来自 `connection.json`。Pi尚未安装时应显示设备连接失败，不能显示“无目标”或假成功。Nginx不转发 `/internal/`、19101或Pi的直接API；WebSocket的Upgrade和90秒超时须保留。
 
-微信配置另外按[小程序安装](../miniprogram/README.md)完成AppID/AppSecret与合法域名。公共 `/health` 仅检查本服务和凭证数据库，不证明模型、Pi或微信可用。
+小程序按[连接说明](../miniprogram/README.md)配置自己的AppID与合法域名。默认记住连接使用用户凭证，不要求微信AppSecret；使用微信code/绑定或通知功能时再配置服务器AppSecret。公共 `/health` 仅检查本服务和凭证数据库，不证明模型、Pi或微信可用。
 
 ## 5. 查看日志与升级
 
@@ -93,6 +93,8 @@ sudo journalctl -u airforce-public -u airforce-cloud -n 100 --no-pager
 升级前读取当前任务/在途动作，先由用户正常停止或等待完成。记录Git提交，备份 `/etc/airforce-bot` 和 `/var/lib/airforce-bot-server`，SQLite用在线backup接口或在明确维护窗口停本项目服务后复制。拉取审阅过的版本、更新依赖、运行测试，再仅重启发生改动的本项目服务。不要把原环境私有配置覆盖为示例。
 
 回退用备份的代码提交与对应依赖；数据库有新schema时必须评估迁移，不能随意用老代码写新库。媒体签名/微信加密密钥位于服务状态目录，丢失会使已有状态无法解密。不得用空目录覆盖状态目录。
+
+2026-12-11源码新增条件停止字段 `expected_generation`：公共中继使用共享 `pi/visibot.py`，需随Pi同步版本并重启必要的公共API服务。`/api/startup-check`始终只在Pi私网，不能新增公网代理。小程序记住连接不改变原设备授权；发布前核对默认占位域名、正式AppID、合法域名与清除入口。GitHub源码更新不表示已完成现有生产迁移。
 
 
 ## 开机自动准备

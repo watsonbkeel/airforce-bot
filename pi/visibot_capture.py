@@ -7,7 +7,7 @@ import math
 import threading
 import time
 
-from .audio import VoiceActivity, split_vision_wake
+from .audio import VoiceActivity, split_vision_wake, wav_bytes
 from .visibot_metrics import Metrics
 
 LOG=logging.getLogger('visibot-voice')
@@ -87,10 +87,19 @@ class LiveLocalDecoder:
                 prefix=list(vad.before) if not decoding else []
                 wav=vad.feed(frame)
                 if not wav and not vad.parts:continue
+                if not decoding:
+                    select=getattr(self.recognizer,'set_wake_only',None)
+                    if callable(select):
+                        with self.pipeline.lock:select(self.pipeline.wake_only_mode() is True)
                 utterance_echo=utterance_echo or echo
                 start=time.monotonic()
-                self.recognizer.feed(b''.join(prefix)+frame if not decoding else frame)
+                endpoint=self.recognizer.feed(b''.join(prefix)+frame if not decoding else frame)
                 decode_seconds+=time.monotonic()-start;decoding=True
+                # The keyword graph can find its own quiet boundary even when
+                # background energy holds the RMS VAD open. Never use partial
+                # results or combine this candidate with the preceding endpoint.
+                if not wav and endpoint is True and getattr(self.recognizer,'wake_only',False) is True:
+                    wav=wav_bytes(b''.join(vad.parts));vad.reset()
                 if not wav:continue
                 start=time.monotonic();text,confidence=self.recognizer.finish()
                 decode_seconds+=time.monotonic()-start
@@ -106,10 +115,15 @@ class LiveLocalDecoder:
                         if not self._closed and generation==self._generation:
                             if lag>self.max_lag:self._gap('stale_result')
                             else:
-                                LOG.info('视觉识别 chars=%d conf=%.2f wake=%s audio_ms=%d decode_ms=%d end_lag_ms=%d',
+                                LOG.info('视觉识别 chars=%d conf=%.2f wake=%s audio_ms=%d decode_ms=%d end_lag_ms=%d mode=%s',
                                          len(text),confidence,split_vision_wake(text)[0],(len(wav)-44)//32,
-                                         round(decode_seconds*1000),round(lag*1000))
-                                self.pipeline.submit(wav,text,confidence,echo=utterance_echo)
+                                         round(decode_seconds*1000),round(lag*1000),
+                                         'keyword' if getattr(self.recognizer,'wake_candidate',False) is True else 'general')
+                                options={'echo':utterance_echo}
+                                if getattr(self.recognizer,'wake_candidate',False) is True:
+                                    options['wake_candidate']=True
+                                    self.metrics.add('keyword_segments')
+                                self.pipeline.submit(wav,text,confidence,**options)
                 decoding=False;utterance_echo=False;decode_seconds=0.
             except Exception as exc:
                 LOG.warning('视觉本地识别片段未受理 type=%s',type(exc).__name__)

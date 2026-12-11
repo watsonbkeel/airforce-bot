@@ -17,7 +17,7 @@ Env使用一行一个 `KEY=value`；复杂值可加引号。不要依赖shell展
 
 | 凭证 | 使用者 | 作用/相等关系 |
 |---|---|---|
-| 用户连接密码 | 网页用户、首次微信绑定 | 凭证库仅存摘要；与用户编号/设备授权关联 |
+| 用户连接密码 | 网页用户、小程序记住连接或首次微信绑定 | 服务器凭证库仅存摘要；小程序记住模式在本机保存原凭证，可清除；与用户/设备授权关联 |
 | 设备令牌 | 公共中继、Pi语音、Pi owner | server的 `VISION_RELAY_CAMERA_TOKEN` = Pi的 `VISION_WEB_TOKEN` = `VISIBOT_SPEECH_TOKEN` |
 | 视觉网关令牌 | Pi与服务器私有视觉网关 | cloud的 `VISIBOT_CLOUD_GATEWAY_TOKEN` = Pi的 `VISION_CLOUD_GATEWAY_TOKEN` |
 | 供应商API密钥 / 微信AppSecret | 仅服务器 | 不放Pi、小程序、前端或Git |
@@ -38,7 +38,7 @@ Env使用一行一个 `KEY=value`；复杂值可加引号。不要依赖shell展
 | `VISIBOT_TTS_BACKEND` | 本发行版支持 `deepseek` 合同 |
 | `VISIBOT_TTS_VOICE_ID` / `VISIBOT_TTS_SPEED` | tide或stella；保音高变速0.75～1.5，默认生成配置1.25 |
 | `VISIBOT_INTENT_BASE_URL` / `API_KEY` / `MODEL` | 这里的后两项完整前缀均为VISIBOT_INTENT_；配置聊天兼容的目标解析服务 |
-| `VISIBOT_WECHAT_APP_ID` / `VISIBOT_WECHAT_APP_SECRET` | 和已发布小程序对应；Secret只在服务器 |
+| `VISIBOT_WECHAT_APP_ID` / `VISIBOT_WECHAT_APP_SECRET` | 微信code会话/绑定及通知流程需要；记住连接的凭证鉴权不依赖Secret。正式小程序仍需自己的AppID与合法域名；Secret只在服务器 |
 
 示例域名不是能力保证。ASR请求为multipart `file` WAV，响应需含 `text`、`request_id`、`duration_ms`；TTS请求为 `{text,voice_id,format:"wav",filter_markdown:false}`，响应为完整PCM WAV，经过ffmpeg标准化。目标解析请求使用 `/v1/chat/completions`（base已以/v1结尾时只追加/chat/completions），需配置真实可用模型。不能用仅支持普通聊天的网关代替语音服务。
 
@@ -85,6 +85,8 @@ Env使用一行一个 `KEY=value`；复杂值可加引号。不要依赖shell展
 | `VISIBOT_PROMPT_CACHE` | 已安装的固定提示音缓存 |
 
 `STATE_DIRECTORY` 由模板和systemd保持一致。中位 `vision-home.json`、安全范围/标定、灯光 `vision-light-profile.json`、媒体密钥都在状态目录中；不可由别的设备快照替换。照片和日志可能包含私人内容，发布时排除整个状态目录。
+
+语音窗口固定为20秒；刷新邀请为120秒，仅放行刷新口令，不放行任意新任务。唤醒词图复用 `VOSK_ZH_PATH`，无需新模型。刷新真实位置须显式配置 `VISION_STARTUP_CHECK=pan_tilt_feedback` 并保留本设备的范围和中位；未配置不能靠刷新伪造就绪。详见[口令核对](VISIBOT_KEYWORD_WAKE.md)及[刷新/空闲收尾](VISIBOT_REFRESH.md)。
 
 
 ## 开机自动准备

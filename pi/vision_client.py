@@ -7,6 +7,7 @@ import hashlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import logging
+import math
 import re
 import time
 import uuid
@@ -15,7 +16,7 @@ from queue import Queue, Empty
 from threading import Thread, local, RLock, Event
 
 import httpx
-from .visibot_prompts import PROMPTS, accepted_goal, speech_text, photo_count, returning_count
+from .visibot_prompts import PROMPTS, REFRESH_READY, accepted_goal, speech_text, photo_count, returning_count
 
 LOG = logging.getLogger('visibot-voice')
 
@@ -124,9 +125,23 @@ def parse_explicit_manual(text):
     return parse_vision_command(text)
 
 
+def is_refresh_command(text):
+    """A complete affirmative four-syllable recovery command, tones ignored."""
+    if non_command_context(text):return False
+    if re.search(r'不要|不用|不想|别|是否|能否|吗|么|[?？]',text):return False
+    compact=re.sub(r'[\s，。！？,.!?、;；:：]','',text)
+    compact=re.sub(r'^(?:请|帮我|麻烦)','',compact)
+    if len(compact)!=4:return False
+    from pypinyin import lazy_pinyin
+    syllables=lazy_pinyin(compact)
+    return all(actual in allowed for actual,allowed in zip(syllables,
+        ({'shua','sua'},{'xin','xing'},{'ren','reng'},{'wu'}))) and len(syllables)==4
+
+
 def parse_control_intent(text):
     """Only deterministic controls, explicit refusal and reference selection."""
     if non_command_context(text):return None
+    if is_refresh_command(text):return {'action':'refresh'}
     compact=re.sub(r'[\s，。！？,.!?、;；:：]','',text)
     controls={'停止':'stop','结束':'stop','暂停':'pause','继续':'resume',
               '停止任务':'stop','结束任务':'stop','停止视觉任务':'stop','暂停任务':'pause','继续任务':'resume',
@@ -588,6 +603,231 @@ class VisionClient:
                 LOG.debug('视觉空闲控制权释放未确认 type=%s',type(exc).__name__)
         finally:self._lease_lock.release()
 
+    def close_idle_camera(self,generation):
+        """Best-effort camera shutdown fenced to this exact idle voice lease.
+
+        A terminal watcher can race a new voice command or another controller.
+        Close only while the old lease is still current and the authoritative
+        status confirms there is no task/action, the lamp is off, and this
+        client still owns control. A failed cleanup never changes the task
+        result; the next command will explicitly prepare the camera again.
+        """
+        if generation is None:return False
+        if not self._lease_lock.acquire(blocking=False):return False
+        try:
+            if generation!=self._lease_generation:return False
+            try:
+                status=self.request('GET','/api/status')
+                operator=status.get('operator') or {}
+                if (operator.get('operator') is not True
+                        or status.get('active_task') is not None
+                        or status.get('operation_in_progress') is not False
+                        or status.get('lights_on') is not False):
+                    return False
+                if status.get('camera_active') is not True:return True
+                result=self.request('POST','/api/camera',{'on':False})
+                return result.get('camera_active') is False
+            except Exception as exc:
+                LOG.debug('视觉空闲相机关闭未确认 type=%s',type(exc).__name__)
+                return False
+        finally:self._lease_lock.release()
+
+    @staticmethod
+    def _idle_position_safe(status):
+        """Only a boot-confirmed pose and saved in-range center permit motion."""
+        if status.get('execution_ready') is not True or status.get('calibrated') is not True:
+            return False
+        current=(status.get('x'),status.get('y'))
+        home=status.get('default_center')
+        limits=status.get('calibration')
+        number=lambda value:type(value) in (int,float) and math.isfinite(value)
+        if (not all(map(number,current)) or not isinstance(home,dict)
+                or not all(number(home.get(axis)) for axis in ('x','y')) or not isinstance(limits,dict)):
+            return False
+        try:
+            return (limits['x_min']<=current[0]<=limits['x_max']
+                    and limits['y_min']<=current[1]<=limits['y_max']
+                    and limits['x_min']<=home['x']<=limits['x_max']
+                    and limits['y_min']<=home['y']<=limits['y_max'])
+        except (KeyError,TypeError):
+            return False
+
+    @staticmethod
+    def _idle_light_settled(task):
+        progress=task.get('paired_scan') or {}
+        token=progress.get('signal_token')
+        if not token:return True
+        result=(progress.get('signal_results') or {}).get(progress.get('signal_target'))
+        return isinstance(result,dict) and result.get('off_confirmed') is True
+
+    def _idle_command(self,steps):
+        result=self.request('POST','/api/commands',{
+            'request_id':uuid.uuid4().hex,'expires_at':time.time()+15,'steps':steps})
+        if result.get('ok') is not True:raise VisionControlError(PROMPTS['operation_error'])
+        return result
+
+    def refresh_task(self):
+        """Cancel one observed round, settle, re-read position, then await a NEW goal.
+
+        Never replays an old pending goal or an uncertain write. Conditional
+        stop cannot cancel a restarted round. An idle-only transfer acquires
+        control after settlement; every later action retains owner/epoch gates.
+        """
+        from .vision_startup import MESSAGES
+        self.last_error=None
+        self.clear_pending_goal();self._cancel_monitor()
+        with self._watch_lock:
+            self.watching_task=False;self.watched_id=None;self.terminal_epoch=None
+            while self.poll_message() is not None:pass
+        lease_generation=None
+        try:
+            status=self.request('GET','/api/status')
+            active=status.get('active_task');ident=None
+            if active:
+                ident=active['task_id'];generation=active['generation']
+                self.request('POST','/api/tasks/'+ident+'/control',{
+                    'request_id':uuid.uuid4().hex,'action':'stop','expected_generation':generation})
+            deadline=time.monotonic()+getattr(self,'refresh_settle_seconds',25.);delay=.1
+            while True:
+                self.check_current()
+                status=self.request('GET','/api/status')
+                active=status.get('active_task')
+                if active and (active.get('task_id')!=ident or active.get('state')!='stopping'):
+                    raise VisionControlError(PROMPTS['control_busy'])
+                if not active and status.get('operation_in_progress') is False:break
+                if time.monotonic()>=deadline:raise VisionControlError(PROMPTS['pending_stopping'])
+                self._watch_wait(Event(),min(delay,max(0,deadline-time.monotonic())))
+                delay=min(.8,delay*2)
+            # Explicit refresh authorizes transfer only after all work is idle.
+            # The server rechecks task/action state under its ownership locks.
+            with self._lease_lock:
+                result=self.request('POST','/api/operator',{'idle_takeover':True})
+                if result.get('operator') is not True:raise VisionControlError(PROMPTS['controller_busy'])
+                self._lease_generation+=1;lease_generation=self._lease_generation
+            status=self.request('GET','/api/status')
+            if (status.get('active_task') or status.get('operation_in_progress') is not False
+                    or (status.get('operator') or {}).get('operator') is not True):
+                raise VisionControlError(PROMPTS['control_busy'])
+            if status.get('lights_on') is not False:
+                self._idle_command([{'action':'lights','on':False}])
+                status=self.request('GET','/api/status')
+                if status.get('lights_on') is not False:raise VisionControlError(PROMPTS['light_error'])
+            # Re-read even a previously ready pose: refresh must not rely on
+            # a failed movement's old software coordinates. No motion here.
+            self.request('POST','/api/startup-check')
+            status=self.request('GET','/api/status')
+            if not self._idle_position_safe(status):
+                code=(status.get('startup_check') or {}).get('code')
+                raise VisionControlError(MESSAGES.get(code,PROMPTS['not_ready'])
+                    if code not in ('ready','checking') else PROMPTS['not_ready'])
+            if (status.get('active_task') or status.get('operation_in_progress') is not False
+                    or status.get('lights_on') is not False
+                    or (status.get('operator') or {}).get('operator') is not True):
+                raise VisionControlError(PROMPTS['control_busy'])
+            home=status['default_center']
+            if (status['x'],status['y'])!=(home['x'],home['y']):
+                self._idle_command([{'action':'move','direction':'center','angle':0}])
+            status=self.request('GET','/api/status')
+            if (not self._idle_position_safe(status) or status.get('active_task')
+                    or status.get('operation_in_progress') is not False or status.get('lights_on') is not False
+                    or (status.get('x'),status.get('y'))!=(home['x'],home['y'])):
+                raise VisionControlError(PROMPTS['operation_error'])
+            self.close_idle_camera(lease_generation)
+            return VoiceReply(REFRESH_READY,(REFRESH_READY,),keep_session=True)
+        except VisionControlError as exc:
+            self.last_error=str(exc)
+            return self.last_error
+        except (httpx.HTTPError,RuntimeError,ValueError,KeyError,TypeError):
+            self.last_error=PROMPTS['operation_error'];return self.last_error
+        finally:self.release_idle_control(lease_generation)
+
+    def idle_timeout_recover(self):
+        """Stop only this voice watch, settle light/action state, then center.
+
+        A timeout is not a takeover. A different task/controller is left alone.
+        After an owned stop, motion is allowed only after the exact task is
+        terminal, no hardware call is in flight, the lamp is confirmed off and
+        the current pose plus saved center are still boot-trusted and in range.
+        """
+        self.last_error=None
+        self.clear_pending_goal()
+        watched_id=self.watched_id if self.watching_task is True else None
+        stop_sent=False;lease_generation=None
+        try:
+            status=self.request('GET','/api/status')
+            active=status.get('active_task')
+            if active:
+                if (not watched_id or active.get('task_id')!=watched_id
+                        or (status.get('operator') or {}).get('operator') is not True):
+                    return PROMPTS['controller_busy']
+            task=None
+            if watched_id:
+                task=self.request('GET','/api/tasks/'+watched_id)
+                if task.get('state') in ('queued','running','paused','stopping','interrupted','awaiting_confirmation'):
+                    # Status and task reads are separate HTTP snapshots. Recheck
+                    # immediately before stop so a later restart/owner cannot be
+                    # mistaken for the old voice-owned round.
+                    status=self.request('GET','/api/status')
+                    active=status.get('active_task')
+                    if (not active or active.get('task_id')!=watched_id
+                            or active.get('generation')!=task.get('generation')
+                            or (status.get('operator') or {}).get('operator') is not True):
+                        return PROMPTS['controller_busy']
+                    self._cancel_monitor()
+                    task=self.request('POST','/api/tasks/'+watched_id+'/control',{
+                        'request_id':uuid.uuid4().hex,'action':'stop'})
+                    stop_sent=True
+                else:
+                    self._cancel_monitor()
+
+            deadline=time.monotonic()+getattr(self,'idle_settle_seconds',25.)
+            settle_event=Event()
+            while watched_id and stop_sent:
+                task=self.request('GET','/api/tasks/'+watched_id)
+                status=self.request('GET','/api/status')
+                task_terminal=task.get('state') in ('stopped','completed','failed','deleted')
+                no_action=status.get('operation_in_progress') is False
+                if task_terminal and no_action and self._idle_light_settled(task):break
+                if time.monotonic()>=deadline:
+                    LOG.warning('视觉空闲超时停止收尾未确认 task_id=%s',watched_id)
+                    return PROMPTS['operation_error']
+                self._watch_wait(settle_event,min(.1,max(0,deadline-time.monotonic())))
+
+            # A stopped worker may have released ownership. Reclaim normally;
+            # never use takeover, and recheck the complete safety snapshot.
+            self.acquire_control();lease_generation=self.dispatch_context.lease_generation
+            status=self.request('GET','/api/status')
+            if status.get('active_task') or status.get('operation_in_progress') is not False:
+                return PROMPTS['control_busy']
+            if status.get('lights_on') is not False:
+                self._idle_command([{'action':'lights','on':False}])
+                status=self.request('GET','/api/status')
+                if status.get('lights_on') is not False or status.get('operation_in_progress') is not False:
+                    return PROMPTS['light_error']
+            if not self._idle_position_safe(status):return PROMPTS['not_ready']
+            home=status['default_center']
+            if (status['x'],status['y'])!=(home['x'],home['y']):
+                self._idle_command([{'action':'move','direction':'center','angle':0}])
+                status=self.request('GET','/api/status')
+                if ((status.get('x'),status.get('y'))!=(home['x'],home['y'])
+                        or status.get('calibrated') is not True
+                        or status.get('lights_on') is not False
+                        or status.get('operation_in_progress') is not False):
+                    return PROMPTS['operation_error']
+            self.close_idle_camera(lease_generation)
+            return PROMPTS['manual_done']
+        except VisionControlError as exc:
+            LOG.info('视觉空闲超时收尾未受理 reason=%s',type(exc).__name__)
+            return str(exc) if str(exc) in PROMPTS.values() else PROMPTS['operation_error']
+        except (httpx.HTTPError,RuntimeError,ValueError,KeyError,TypeError,TimeoutError) as exc:
+            LOG.warning('视觉空闲超时收尾未确认 type=%s',type(exc).__name__)
+            return PROMPTS['operation_error']
+        finally:
+            if watched_id:
+                with self._watch_lock:
+                    self.watching_task=False;self.terminal_epoch=None;self.watched_id=None
+            self.release_idle_control(lease_generation)
+
     def check_current(self):
         context=getattr(self.dispatch_context,'value',None)
         if context and context[0] is not None and not context[0]():
@@ -672,6 +912,7 @@ class VisionClient:
         try:
             if 'handoff_goal' in intent:return self.replace_pending_goal(intent['handoff_goal'],progress=progress)
             if 'action' in intent:
+                if intent['action']=='refresh':return self.refresh_task()
                 if intent['action']=='replace_pending':return self.replace_pending_goal(progress=progress)
                 if intent['action'] == 'stop':
                     self.clear_pending_goal()
@@ -893,6 +1134,7 @@ class VisionClient:
                         elif kind=='connection_lost':publish(PROMPTS['connection_lost'])
                     if terminal:
                         if task['state'] in ('completed','failed','stopped','deleted'):
+                            self.close_idle_camera(lease_generation)
                             self.release_idle_control(lease_generation)
                         elif not any(e.get('kind')=='connection_lost' for e in task.get('events',[])):
                             publish(self.pending_guidance(task['state']))

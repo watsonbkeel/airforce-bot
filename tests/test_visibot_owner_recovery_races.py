@@ -239,6 +239,8 @@ def test_reconnect_preserves_event_cursor_and_announces_each_photo_once(race_cli
     def request(method,path,body=None):
         calls.append((method,path,body))
         if method=='POST':return {'operator':True,'ok':True}
+        if path=='/api/status':return {'operator':{'operator':True},'active_task':None,
+            'operation_in_progress':False,'lights_on':False,'camera_active':False}
         reads.append(1)
         if len(reads)==2:raise httpx.ReadTimeout('one transient gap')
         if len(reads)>5:pytest.fail('monitor did not finish')

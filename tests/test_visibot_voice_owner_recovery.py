@@ -91,6 +91,8 @@ def test_transient_watch_failure_recovers_terminal_and_releases(inline):
     def request(method,path,body=None):
         calls.append((method,path,body))
         if path=='/api/operator':return {'operator':False}
+        if path=='/api/status':return {'operator':{'operator':True},'active_task':None,
+            'operation_in_progress':False,'lights_on':False,'camera_active':False}
         reads.append(1)
         if len(reads)==1:raise httpx.ReadTimeout('temporary')
         return {'state':'completed','events':[]}
@@ -214,6 +216,8 @@ def test_stopping_monitor_waits_read_only_for_confirmed_stop(inline):
         calls.append((method,path,body))
         if path=='/api/stop':return {'stopping':True}
         if path=='/api/operator':return {'operator':False}
+        if path=='/api/status':return {'operator':{'operator':True},'active_task':None,
+            'operation_in_progress':False,'lights_on':False,'camera_active':False}
         reads.append(1)
         return {'state':'stopping' if len(reads)==1 else 'stopped','events':[]}
     v.request=request;v.task_text('停止任务')

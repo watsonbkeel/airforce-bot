@@ -10,7 +10,8 @@ function app({token='vmp_old_test_session',expires_at=1,responder}={}){
    else o.success({statusCode:200,data:o.url.includes('/tasks')?{tasks:[]}:{operator:{operator:false},active_task:null}})
   },connectSocket:()=>{const socket={onOpen(){},onMessage(){},onError(){},onClose(){},close(){}};sockets.push(socket);return socket}}
  const authModule={exports:{}};vm.runInNewContext(fs.readFileSync(root+'/utils/vision-auth.js','utf8'),{module:authModule,wx,Date,Promise,Error,Number,Object,String,RegExp})
- vm.runInNewContext(fs.readFileSync(root+'/app.js','utf8'),{require:p=>p.includes('vision-auth')?authModule.exports:protocol,App:value=>instance=value,wx,setTimeout,clearTimeout,setInterval,clearInterval,Map,Set,ArrayBuffer,DataView,Date,Promise,Error,Number,Object,String,RegExp})
+ const rememberedModule={exports:{}};vm.runInNewContext(fs.readFileSync(root+'/utils/remember-connection.js','utf8'),{module:rememberedModule,wx,Date,Promise,Error,Number,Object,String,RegExp,encodeURIComponent})
+ vm.runInNewContext(fs.readFileSync(root+'/app.js','utf8'),{require:p=>p.includes('vision-auth')?authModule.exports:p.includes('remember-connection')?rememberedModule.exports:protocol,App:value=>instance=value,wx,setTimeout,clearTimeout,setInterval,clearInterval,Map,Set,ArrayBuffer,DataView,Date,Promise,Error,Number,Object,String,RegExp})
  instance.onLaunch();return {a:instance,wx,calls,saved,sockets,get logins(){return logins}}
 }
 test('opening bound mini silently renews before read/socket connection without issuing control',async()=>{
@@ -47,4 +48,12 @@ test('401 read retries once after silent refresh while concurrent reads share lo
   else o.success({statusCode:200,data:o.url.includes('/tasks')?{tasks:[]}:{operator:{operator:false},active_task:null}})
  }})
  try{await Promise.all([s.a.rawRequest('https://example.invalid/probe'),s.a.rawRequest('https://example.invalid/probe')]);assert.equal(reads,4);assert.equal(s.logins,1)}finally{s.a.onHide()}
+})
+test('remembered connection opens without WeChat login or automatic device actions',async()=>{
+ const s=app();s.a.globalData.config={base:'https://example.invalid',student_id:'student',device_id:'camera',token:'test-parent-secret',auth_mode:'remembered'}
+ try{await s.a.onShow();await settle();assert.equal(s.logins,0);assert.ok(s.sockets.length);assert.equal(s.calls.filter(o=>o.method==='POST').length,0)}finally{s.a.onHide()}
+})
+test('revoked remembered credential reports failure without replaying or WeChat login',async()=>{
+ let actions=0;const s=app({responder:o=>{actions++;o.success({statusCode:401,data:{detail:'expired'}})}});s.a.globalData.config={base:'https://example.invalid',student_id:'student',device_id:'camera',token:'test-parent-secret',auth_mode:'remembered'}
+ try{await assert.rejects(s.a.rawRequest('https://example.invalid/commands','POST',{}),/密码已失效/);assert.equal(actions,1);assert.equal(s.logins,0)}finally{s.a.onHide()}
 })

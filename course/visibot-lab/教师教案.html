@@ -1,0 +1,266 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>让机器人看懂我的舞台 · 教师教案</title><style>
+*{box-sizing:border-box} body{margin:0;background:#f6f4ed;color:#20332b;font:16px/1.8 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:930px;margin:auto;background:white;padding:clamp(20px,5vw,64px)}
+h1{font-size:clamp(34px,5vw,54px);line-height:1.2;letter-spacing:-.05em;margin:0 0 10px}
+h2{font-size:18px;color:#576458;margin:0 0 28px}
+h3{margin:38px 0 12px;border-bottom:2px solid #315e47;padding-bottom:4px;color:#1f4c38;font-size:23px}
+h4{margin:24px 0 8px;font-size:19px}
+p,ul{margin:10px 0} li{margin:7px 0} ul{padding-left:1.4em} a{color:#165b47;text-underline-offset:3px}
+table{width:100%;border-collapse:collapse;margin:18px 0} th,td{text-align:left;border:1px solid #bdc9be;padding:8px;vertical-align:top} th,blockquote{background:#eef3ed}
+blockquote{border-left:3px solid #59785f;padding:5px 16px;margin:12px 0} pre{padding:14px;background:#f1f3ed;white-space:pre-wrap;overflow-wrap:anywhere} code{font-family:"IBM Plex Mono",monospace;font-size:.9em;overflow-wrap:anywhere}
+@media print{body{background:white;font-size:10pt}main{padding:0;max-width:100%}h3,h4{break-after:avoid}tr,blockquote,pre{break-inside:avoid}@page{size:A4;margin:16mm}}
+</style><main><h1>让机器人看懂我的舞台</h1>
+<h2>Visibot 软硬件与 AI 改造课 · 10–14 岁</h2>
+<p>把一只纸偶立在白纸前，用台灯照它。问全班：“小导演喊可以开拍了，最后一排却看不清纸偶的脸。我们能做个什么东西，帮他在开拍前发现问题？”先让孩子说自己会看哪里，再打开观察站比较他们的判断。纸偶是全班共用的第一个问题，第五课起由学生自己选用户和作品。</p>
+<p><strong>8 课 × 60 分钟，2–3 人一组。</strong> 零编程经验可参加。前四课共用材料，后四课用于访谈、设计、改造及同伴试用。每位学生至少操作一次、提出一个反例，并独立讲解一段自己参与修改的逻辑。</p>
+<table>
+<thead>
+<tr>
+<th>学到什么</th>
+<th>教师能看到的学习证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分清供电、感知、计算和执行</td>
+<td>能在实物或纸模型上指出四类部件，沿线说出传递的内容</td>
+</tr>
+<tr>
+<td>读懂真实项目的一条功能链</td>
+<td>能把“按下拍照”讲到“照片出现在相册”，并解释一次请求失败会怎样显示</td>
+</tr>
+<tr>
+<td>用数据支持设计</td>
+<td>对同一物体做两次受控拍摄，记录数值，找到一张能让原规则误判的图</td>
+</tr>
+<tr>
+<td>自主使用 AI 改造</td>
+<td>能展示旧版和新版对同一输入的不同输出，用一条失败记录解释修改理由</td>
+</tr>
+</tbody>
+</table>
+<p><strong>上课材料</strong>　<a href="学生实验手册.html">学生实验手册（浏览器打开后可打印）</a> · <a href="light-lab.html">光影观察站（离线起步作品）</a> · <a href="https://github.com/watsonbkeel/airforce-bot/tree/main">课程采用的 GitHub 源码快照</a></p>
+<h3>课前准备</h3>
+<ul>
+<li>每组一台带浏览器和纯文本编辑器的电脑，一盏可移动台灯、一张白纸、一张深色纸、一个带手绘五官的纸偶。用胶带标记台灯、物体、相机的起点。每组打印一份四页手册。</li>
+<li>有设备时，教师准备已装配并有独立教学授权的 Visibot、匹配的电源、摄像头、支架、USB 音频设备。先在教室单独确认能预览、拍下桌面物体并读到照片，再安排实机站。学生用纸支架体验两个旋转方向，实体云台的运动范围和供电由教师按该机型确认，断电后再处理排线。拍摄对象用静物。</li>
+<li>无树莓派时，用手机或电脑自带相机拍摄纸偶，导出 JPG/PNG 到本机。没有相机也可使用观察站的五张灰阶对照图，用纸卡演练设备回执。记录时勾选实际用过的证据类型。</li>
+<li>课前把本课程文件与 GitHub 快照放在学生电脑上，装好 Node.js 以运行第四课的一条命令。AI 工具由教师按班级可用条件提供或投屏代操作，各组提交自己写的需求和测试。只提供有关函数、虚构读数和物品描述，设备密码、带授权的链接和学生个人信息留在教师端。</li>
+</ul>
+<h3>一张桌面照片经过哪些模块</h3>
+<table>
+<thead>
+<tr>
+<th>部件或软件</th>
+<th>它收到什么，又输出什么</th>
+<th>课堂可以观察什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>电源、树莓派与存储</td>
+<td>电源提供能量。树莓派是运行程序的小电脑，在内存里处理当前画面，把需要留存的照片写入存储</td>
+<td>电源卡和数据卡走不同路线。请学生指出照片保存后从哪里再读</td>
+</tr>
+<tr>
+<td>摄像头、镜头与图像传感器</td>
+<td>镜头把光聚到传感器上，传感器把各处的光转换成可读取的数字。Pi 的相机驱动把一次曝光交给程序，连续的帧构成预览</td>
+<td>遮住半边或移动灯，再看预览和照片。说出变化来自物体、光线还是取样</td>
+</tr>
+<tr>
+<td>麦克风、USB 音频与扬声器</td>
+<td>麦克风把振动变成信号，音频设备经 USB 把一串采样值送给 Pi。语音程序检查唤醒、识别命令，播放通路把答复送到扬声器</td>
+<td>学生把“听到了声音”“听懂了哪句话”“已经执行”写在三张不同的卡上</td>
+</tr>
+<tr>
+<td>两轴云台、舵机、控制板与提示灯</td>
+<td>云台支撑镜头，两个轴改变左右朝向和俯仰。Pi 经串口向控制板传递指令，控制板驱动舵机或切换提示灯。软件另行读取位置反馈，检查能否继续</td>
+<td>纸模型模拟转动。学生分持“请求”“位置读数”“实际看见的结果”三张卡，比较三者来源</td>
+</tr>
+<tr>
+<td>树莓派服务与云端识别</td>
+<td>设备端接任务、读取图像、管理相机；需要理解自然语言或画面内容时，通过受保护的服务获得解释或候选结果。应用根据设备状态、控制权和复核结果决定下一步</td>
+<td>抽“服务未返回”卡，分别设计给用户的提示和设备该保持的状态</td>
+</tr>
+<tr>
+<td>网页／微信小程序、相册</td>
+<td>用户界面发请求，接收状态和照片信息。设备保存照片与索引，页面按设备授权读取并显示缩略图</td>
+<td>同样是空白页面，“还在读”“读完了，共零张”“读取失败”分别要怎样告诉用户？</td>
+</tr>
+</tbody>
+</table>
+<p><strong>带着学生走一次手动拍照。</strong> 学生点小程序“拍照” → 取景页确认相机已开启，走控制流程发送拍摄请求 → 已授权的中继把请求交给 Pi → Pi 相机服务取得新画面并保存照片和相册记录 → 照片页读取列表和缩略图。手动拍一张静物即可走通这条链。原项目另有语音找物流程，会用到在线识别、任务管理和结果复核。课堂观察站只需读取选中的本机图片，学生可以专心改输出规则。</p>
+<h3>八节课怎样上</h3>
+<h4>第 1 课｜画出电和数据各自走的路</h4>
+<ul>
+<li><strong>0–10 分钟</strong>　教师展示纸偶和一张已拍好的照片。学生指着实物猜哪一个部件接收光，哪一个部件负责保存。先记猜想。</li>
+<li><strong>10–25 分钟</strong>　分发或手写部件卡。学生把电源、树莓派、摄像头、音频设备、云台和屏幕摆在桌上，用实线标供电、虚线标数据，每条数据线旁写“声音采样”“图像”或“控制消息”。共用插头可以同时承担两种作用。</li>
+<li><strong>25–50 分钟</strong>　角色扮演手动拍照。教师分别抽走“摄像头”和“显示屏”卡，让小组判断哪一步先受影响。用实物或公开源码复核第一轮猜想。</li>
+<li><strong>50–60 分钟</strong>　每人抽一条线讲给同伴听。收手册第 1 页的系统图。判据是箭头有方向，且能说明屏幕断开后已经保存的照片在哪里。</li>
+</ul>
+<h4>第 2 课｜摄像头怎样把光变成数</h4>
+<ul>
+<li><strong>0–10 分钟</strong>　拿出同一个纸偶的两种打光，先投票哪张的整幅平均亮度更高。打开起步作品，点“暗灰”“中灰”“亮灰”认识 0–255。</li>
+<li><strong>10–35 分钟</strong>　固定物体、机位和背景，只改变台灯的位置；若相机支持就锁定曝光。导入两次拍摄的照片，记下整幅和左右数值。若相机自动提亮，照实记录，并讨论下一次要固定什么。</li>
+<li><strong>35–50 分钟</strong>　分别点“左暗右亮”和“左亮右暗”。两张图的平均数都是 128，左右读数相反。请学生向“只知道平均数”的同伴描述灯放在哪里；再给他左右两个数，请他重新判断。</li>
+<li><strong>50–60 分钟</strong>　读原项目的 <code>Worker.acquire</code>，找出“转灰度、缩为 160 × 90、求平均”三个动作。交手册第 2 页前半和一条局限。平均亮度是照片像素的统计量，不能直接当作房间照度或物品身份。</li>
+</ul>
+<h4>第 3 课｜声音、动作和回执怎样配合</h4>
+<ul>
+<li><strong>0–15 分钟</strong>　学生依次扮演说话者、麦克风、语音程序、树莓派和扬声器。给不同组“听清了”“只听到半句”两张情形卡，请他们说出给同学的答复。</li>
+<li><strong>15–35 分钟</strong>　做折纸云台。底座在桌面左右旋转，上层用折痕模拟俯仰，镜头用画了箭头的纸片表示。将“指令已收到”“位置已读到”“现场已看到”卡交给不同学生。教师演示实体模块时由学生记录观察。</li>
+<li><strong>35–50 分钟</strong>　轮流发“拍一张纸偶”“位置读取失败”“拍照保存失败”三张卡。全组决定下一步和面向用户的文案。位置未知时保留固定机位，不发起运动。拍照失败时保留失败信息。</li>
+<li><strong>50–60 分钟</strong>　请学生指出“已发拍照请求”到“相册里已有新照”之间还要得到哪两份证据。参考答案为设备完成拍摄及保存、相册成功读到对应条目。将证据记入手册第 1 页。</li>
+</ul>
+<h4>第 4 课｜在开源项目的文件里找到一个按钮</h4>
+<ul>
+<li><strong>0–15 分钟</strong>　全班一起读下方 GitHub 路线。分工查找取景页的 <code>capture()</code>、设备端的 <code>manual_capture()</code> 和照片页的 <code>loadPage(offset)</code>。用便签写出每个函数向下一站交付什么。</li>
+<li><strong>15–30 分钟</strong>　运行下面的 Node 实验。断开、接通两次只改一个值，先预测再看结果。让学生把 <code>unknown</code> 和 <code>ready</code> 翻译成低年级同学听得懂的话。</li>
+<li><strong>30–50 分钟</strong>　在自己的源码副本中将照片页空结果文案改成适合剧组使用的句子，例如“这个分组还没有剧照，可以先为纸偶拍第一张。”在 Git 差异里核对只改了显示文字。可用微信开发者工具的组导入独立小程序目录核对页面模板；有已授权教学设备的组再核对相册两种结果。</li>
+<li><strong>50–60 分钟</strong>　同伴朗读“读取失败”和“成功读取零张”两种情境，作者指出模板里各自显示哪一段。交一个小差异和结果记录，注明是源码检查、开发者工具还是真机观察。</li>
+</ul>
+<h4>第 5 课｜访谈一个真正会用作品的人</h4>
+<ul>
+<li><strong>0–10 分钟</strong>　在没有投屏的情况下让同伴照原提示摆一次灯。请他讲上一次遇到类似问题的经历，记下原话。</li>
+<li><strong>10–30 分钟</strong>　每组提出两个方向，画出各自的“谁使用 → 给什么输入 → 怎样判断 → 用户得到什么”。从用得着、可取得输入、课内能测三方面各问一句，学生投票并写下取舍理由。</li>
+<li><strong>30–50 分钟</strong>　用两张手绘界面和一张意外情况卡做纸原型。邀请别组当用户，作者只观察。将用户看不懂的一句话圈出，现场改一次。</li>
+<li><strong>50–60 分钟</strong>　交手册第 3 页。设计陈述可以是“我们帮排练的小导演从一张舞台照看出哪边需要补光”。允许学生选择完全不同的用户、输入或输出。</li>
+</ul>
+<h4>第 6 课｜学生先定规则，再请 AI 合作</h4>
+<ul>
+<li><strong>0–15 分钟</strong>　复制起步作品为 <code>我的作品.html</code>。选一条新行为。先用至少一张对照图写下预期，在旧版运行并圈出差异，留一张截图或一行读数。</li>
+<li><strong>15–40 分钟</strong>　把本组需求、函数和用例交给 AI，按下面的提示分两轮提问。学生读懂建议、自己选择修改，在编辑器保存，回到浏览器重新打开副本或刷新。</li>
+<li><strong>40–55 分钟</strong>　同一输入再运行一次，与旧版并排。若预测和结果不一致，把最小复现输入带回 AI 对话，或撤回刚加的一行再试。</li>
+<li><strong>55–60 分钟</strong>　每人用自己的话解释一个条件，以及它会让谁看到哪句提示。交带版本名的文件和手册第 4 页第一行。</li>
+</ul>
+<h4>第 7 课｜用反例决定改哪一行</h4>
+<ul>
+<li><strong>0–15 分钟</strong>　交换作品。试用者选一张作者没见过的照片或对照图，写下预期后再点开。作者只观察。</li>
+<li><strong>15–35 分钟</strong>　测一个普通场景、一个容易混淆的场景和一次无法读取图片的情况。读取失败可把一个普通文本文件的副本改名为 <code>坏图.png</code> 后选入。观察读数是否清空、提示能否指导下一步。</li>
+<li><strong>35–50 分钟</strong>　只改引起问题的一条规则或一个显示条件。重跑刚失败的输入和一条原本能通过的输入。记录实际读数、修改前后和仍做不到的事。</li>
+<li><strong>50–60 分钟</strong>　交手册第 4 页测试表和第二版。能解释在什么情况下应提示重拍、重新选择或请人判断，即可通过本节。</li>
+</ul>
+<h4>第 8 课｜交给新用户试用</h4>
+<ul>
+<li><strong>0–15 分钟</strong>　准备两分钟演示，挑一个成功案例和一个出乎意料的案例。文件名、源码出处、组员改动写在作品卡上。</li>
+<li><strong>15–40 分钟</strong>　轮流设摊。访客自己选择输入，作者展示旧版和新版。访客追问“我该做什么？”“你怎么知道它改对了？”</li>
+<li><strong>40–55 分钟</strong>　根据访客的一条真实反馈做最后一次小修订或解释保留原设计的理由。每组交可打开的作品、手册和两条对照记录。</li>
+<li><strong>55–60 分钟</strong>　每位学生单独回答“拿掉哪个模块，我的作品会少掉什么能力？”教师按文末量规记录。</li>
+</ul>
+<h3>把 GitHub 当作可动手的教材</h3>
+<p>以下路径对应独立仓库的 <code>main</code> 分支。教师可在新的教学目录运行以下命令，也可下载仓库 ZIP 分发副本。先打开本目录“教师教案.html”；第四课的 Node 实验在仓库根目录离线运行，照片页和状态函数位于 <code>miniprogram/</code>。跟读 Pi 端代码或用微信开发者工具导入整套小程序也使用该仓库。<a href="https://github.com/watsonbkeel/airforce-bot/tree/main">课堂源码</a></p>
+<pre><code class="language-sh">git clone https://github.com/watsonbkeel/airforce-bot.git airforce-bot-class
+cd airforce-bot-class
+git switch -c class/photo-lab main
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>想查什么</th>
+<th>学生要找的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁听到声音</td>
+<td>在 <code>pi/visibot_voice.py</code> 搜 <code>voice_loop</code> 和 <code>CommandPipeline</code>，找出收音和处理命令的分工。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/pi/visibot_voice.py">源文件</a></td>
+</tr>
+<tr>
+<td>谁从画面得出读数</td>
+<td>在 <code>pi/vision_worker.py</code> 搜 <code>def acquire</code> 和 <code>gray.mean()</code>。课堂网页的 <code>measureLight</code> 用浏览器重写相同的取样思路，另外求左右平均；两种实现的取整和缩放可能产生小差别。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/pi/vision_worker.py">源文件</a></td>
+</tr>
+<tr>
+<td>谁接受拍照按钮</td>
+<td>在独立小程序取景页搜 <code>async capture()</code> 以及 <code>action:'capture'</code>，把请求内容当一张“请拍照”的工作单读出来。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/miniprogram/pages/framing/index.js">取景页</a></td>
+</tr>
+<tr>
+<td>谁负责保存</td>
+<td>在 <code>manual_capture</code> 里找相机调用、文件保护和 <code>media.add</code>。查 <code>gallery</code> 看软件怎样取回照片清单。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/pi/vision_runtime.py">设备运行时</a> · <a href="https://github.com/watsonbkeel/airforce-bot/blob/main/pi/vision_inventory.py">相册索引</a></td>
+</tr>
+<tr>
+<td>谁把结果交给用户</td>
+<td>照片页的 JS 管理 <code>photos</code>、<code>loaded</code> 和 <code>error</code>；WXML 依据它们显示照片、空结果或错误。第四课改这里。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/miniprogram/pages/photos/index.js">照片页脚本</a> · <a href="https://github.com/watsonbkeel/airforce-bot/blob/main/miniprogram/pages/photos/index.wxml">照片页模板</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>第四课的源码实验。</strong> 在完整仓库根目录打开终端，粘贴下面一行。它直接调用小程序自己的状态转换函数，输入是两张手写状态卡。先遮住结果让学生猜第一行。预期依次显示 <code>false unknown</code>、<code>true ready</code>。断开时缓存里仍写着“有新画面”，页面会把现状标为未知。学生若改照片文案，用 <code>git diff -- miniprogram/pages/photos/index.wxml</code> 查看修改。下载 ZIP 的组可在编辑器对照原文件和副本。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/miniprogram/utils/protocol.js">小程序状态函数</a></p>
+<pre><code class="language-sh">node -e &quot;const {stateData}=require('./miniprogram/utils/protocol.js'); for (const connected of [false,true]) console.log(connected,stateData({connected,status:{camera_fresh:true}}).cameraState)&quot;
+</code></pre>
+<p>若分享包含仓库扩展代码的副本，随附仓库的版权与 MIT 许可文本；第三方模型、上游素材各有许可。课堂作品可以使用自己拍的纸偶和学生自己绘制的图。<a href="https://github.com/watsonbkeel/airforce-bot/blob/main/LICENSE">该提交的 LICENSE</a></p>
+<h3>设计讨论与 AI 协作</h3>
+<p>先让孩子提出两个方案，然后再展示这些岔路。每组只选一个可以在本节课验证的变化。</p>
+<table>
+<thead>
+<tr>
+<th>用户原话（供讨论）</th>
+<th>可以借用的模块</th>
+<th>可以当堂试的一次改造</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“我看得到纸偶，但不知道补哪边的光。”</td>
+<td>左右半幅读数、页面提示</td>
+<td>给两张平均数相同的对照图输出相反的补光方向</td>
+</tr>
+<tr>
+<td>“我的定格动画切到下一帧就忽明忽暗。”</td>
+<td>每张照片的亮度、顺序输入</td>
+<td>让学生决定怎样选基准帧，比较新旧读数，显示“可接戏”或“再试一张”</td>
+</tr>
+<tr>
+<td>“我想让看展的小朋友也能读懂我的藏品卡。”</td>
+<td>项目的相册、缩略图、界面文字</td>
+<td>用自摄静物照片做一张可读的展签，自填展品名和观察问题。没有照片和照片读取失败要给出不同提示</td>
+</tr>
+<tr>
+<td>“我在后台搬道具，没法盯着屏幕看。”</td>
+<td>原项目把判断与扬声器输出分开；课堂版可沿用这个做法</td>
+<td>保留画面判断，加一个“读出提示”按钮。把同一句话显示和朗读给同伴，由用户比较嘈杂和安静环境下哪种输出更合用</td>
+</tr>
+<tr>
+<td>“我还有一个自己的麻烦……”</td>
+<td>由学生圈出一个可复用模块</td>
+<td>先画出输出长什么样，再写出使自己愿意接受它的两个输入例子</td>
+</tr>
+</tbody>
+</table>
+<p><strong>10–11 岁</strong>　两人轮换读卡和改代码。在纯文本编辑器打开自己的 HTML 副本，搜索 <code>function describeLight</code> 找到“学生改编区”。先改两枚引号中间的一句提示，再用左右数据写一个条件。请学生自己决定提醒谁、说什么。<strong>12–14 岁</strong>　要求比较两个设计，明确边界值相等时如何处理，或给作品加一个基准帧。用一个与示范不同的反例交换测试。</p>
+<p><strong>给 AI 的第一轮话术</strong></p>
+<blockquote>
+<p>我的用户是&#95;&#95;&#95;&#95;。他在&#95;&#95;&#95;&#95;时遇到&#95;&#95;&#95;&#95;。我希望作品收到&#95;&#95;&#95;&#95;，显示／发出&#95;&#95;&#95;&#95;。我能读到的数据是&#95;&#95;&#95;&#95;。请给我两个能在一节课内实现的办法，分别说出要改哪个函数和可能猜错的情形。先让我选方案。</p>
+</blockquote>
+<p><strong>学生选好后发第二轮</strong></p>
+<blockquote>
+<p>我选&#95;&#95;&#95;&#95;，因为&#95;&#95;&#95;&#95;。下面是我的函数&#95;&#95;&#95;&#95;。输入 A 是&#95;&#95;&#95;&#95;，我希望输出&#95;&#95;&#95;&#95;；输入 B 是&#95;&#95;&#95;&#95;，我希望输出&#95;&#95;&#95;&#95;。请只给我这一次要替换的代码和对应测试，用我能讲给同桌听的话解释每个条件。若现有输入不够，请指出缺的证据。</p>
+</blockquote>
+<p><strong>教师手里的试玩答案。</strong> 左暗右亮的三个读数是整幅 128、左 64、右 192；交换左右后整幅仍为 128。若小组选“告诉人补哪边的光”，旧版会给同一句提示。可先计算 <code>reading.right - reading.left</code>，超过小组商定的差值就提示给左侧补光，反向也试一次。再用中灰证明左右均匀时原有提醒仍可用。这里的差值由学生通过试拍选择。其他组可以认为剪影更好看，设计“保持侧光”的相反输出，只要用户和检验标准说得通。</p>
+<h3>如何评价</h3>
+<p>每项 0–2 分，共 8 分。0 为暂缺证据，1 为在提示下完成，2 为能独立演示并解释。给每组写一句针对下一次迭代的反馈。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>拿到 2 分时能展示什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>硬件与软件</td>
+<td>沿自己作品的输入、处理、输出指出传递的数据，解释拆掉一个部件后的可观察变化</td>
+</tr>
+<tr>
+<td>设计取舍</td>
+<td>引用试用者一句原话，说明选了哪个方向、为何放下另一个方向</td>
+</tr>
+<tr>
+<td>改编与 AI</td>
+<td>指出借用的文件／函数和自己决定的行为，对同一输入演示修改前后，解释采纳或拒绝的一条 AI 建议</td>
+</tr>
+<tr>
+<td>实验和表达</td>
+<td>出示至少一条普通输入和一条反例的预期与实测，标明证据来源，并说出仍需什么实验</td>
+</tr>
+</tbody>
+</table>
+<p><strong>两分钟发布词</strong>　“我为&#95;&#95;&#95;&#95;做了&#95;&#95;&#95;&#95;。你可以亲自试&#95;&#95;&#95;&#95;。原版会&#95;&#95;&#95;&#95;，我们改了&#95;&#95;&#95;&#95;。最让我意外的一次是&#95;&#95;&#95;&#95;，我们因此&#95;&#95;&#95;&#95;。下一次想请&#95;&#95;&#95;&#95;来试。”</p></main></html>

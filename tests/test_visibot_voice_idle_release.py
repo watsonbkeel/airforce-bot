@@ -27,7 +27,12 @@ class Owner:
                     self.owner=None
             elif self.owner in (None,client):self.owner=client
             return httpx.Response(200,json={'operator':self.owner==client,'occupied':self.owner is not None})
-        if path=='/api/status':return httpx.Response(200,json={'execution_ready':self.ready,'camera_active':self.opened,'camera_fresh':self.opened})
+        if path=='/api/status':
+            return httpx.Response(200,json={
+                'execution_ready':self.ready,'camera_active':self.opened,'camera_fresh':self.opened,
+                'active_task':None,'operation_in_progress':False,'lights_on':False,
+                'operator':{'operator':self.owner==client,'occupied':self.owner is not None},
+            })
         if path=='/api/tasks':return httpx.Response(200,json={'tasks':[]})
         if path=='/api/tasks/short-task':return httpx.Response(200,json={'state':self.task_state,'events':[]})
         if path=='/api/camera':self.opened=body['on'];return httpx.Response(200,json={'camera_active':self.opened})
@@ -85,6 +90,21 @@ def test_terminal_watcher_releases_only_its_own_lease(monkeypatch,state,foreign)
     assert owner.owner==('browser-new-owner' if foreign else None)
     releases=[call for call in owner.calls if call[1]=='/api/operator' and call[2]=={'release':True}]
     assert len(releases)==1 and releases[0][3]==client.client_id
+
+
+def test_terminal_watcher_closes_idle_camera_before_releasing_voice_lease(monkeypatch):
+    import pi.vision_client as module
+    class Inline:
+        def __init__(self,target,**kwargs):self.target=target
+        def start(self):self.target()
+    monkeypatch.setattr(module,'Thread',Inline)
+    client,owner=voice(monkeypatch);client.acquire_control();owner.task_state='completed'
+    client.watch('short-task')
+    cleanup=[(path,body) for _,path,body,_ in owner.calls if path in ('/api/status','/api/camera','/api/operator')]
+    close_index=cleanup.index(('/api/camera',{'on':False}))
+    release_index=cleanup.index(('/api/operator',{'release':True}))
+    assert close_index<release_index
+    assert owner.opened is False and owner.owner is None
 
 
 @pytest.mark.parametrize('state',['paused','interrupted','awaiting_confirmation'])
